@@ -1,0 +1,16 @@
+# macOS / OS
+.DS_Store
+Thumbs.db
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Dependencies & build output
+node_modules/
+dist/
+build/
+
+# Logs
+*.log
