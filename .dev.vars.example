@@ -1,0 +1,4 @@
+# Local Cloudflare Worker secrets for `cf dev` (auto-synced from `.env` by `npm run dev`)
+TOKEN_PEPPER=
+ADMIN_EMAIL=
+ADMIN_PASSCODE=

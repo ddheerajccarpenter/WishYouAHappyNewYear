@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /c/
+Disallow: /manage
+Disallow: /admin
+Disallow: /meadmindheerajdc
+Disallow: /api/

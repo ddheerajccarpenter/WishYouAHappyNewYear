@@ -1,0 +1,9 @@
+/c/*
+  X-Robots-Tag: noindex, nofollow
+/manage
+  X-Robots-Tag: noindex, nofollow
+/meadmindheerajdc
+  X-Robots-Tag: noindex, nofollow
+/api/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
