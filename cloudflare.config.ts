@@ -29,6 +29,8 @@ export default defineConfig(({ mode }) => ({
       DB: bindings.d1({ name: "wishyouahappynewyear-db" }),
       MEDIA_BUCKET: bindings.r2({ name: "wishyouahappynewyear-media" }),
       ASSETS: bindings.assets(),
+      SUPABASE_URL: bindings.secret(),
+      SUPABASE_SERVICE_ROLE_KEY: bindings.secret(),
       TOKEN_PEPPER: bindings.secret(),
       ADMIN_EMAIL: bindings.secret(),
       ADMIN_PASSCODE: bindings.secret(),

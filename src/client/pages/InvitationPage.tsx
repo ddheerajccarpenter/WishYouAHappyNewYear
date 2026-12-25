@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   Camera,
-  Lock,
   Mail,
   RotateCcw,
   Sparkles,
@@ -14,6 +13,7 @@ import type {
   UnlockedCollectionResponse,
 } from "../../shared/contracts";
 import { ApiError, fetchInvitation, fetchInvitationCollection } from "../lib/api";
+import { subscribeCapsuleBroadcast } from "../lib/supabaseRealtime";
 import { CapsuleViewport } from "../components/CapsuleViewport";
 import { CountdownDisplay } from "../components/CountdownDisplay";
 import {
@@ -49,6 +49,10 @@ export function InvitationPage() {
     typeof navigator !== "undefined" ? !navigator.onLine : false,
   );
   const [syncStale, setSyncStale] = useState(false);
+  const broadcastRef = useRef<{
+    broadcastCounts: (counts: ContributionCounts) => void;
+    disconnect: () => void;
+  } | null>(null);
 
   const loadInvitation = useCallback(async () => {
     if (!shareToken) return;
@@ -109,6 +113,13 @@ export function InvitationPage() {
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
 
+    const channel = shareToken
+      ? subscribeCapsuleBroadcast(shareToken, (counts) => {
+          setCapsule((prev) => (prev ? { ...prev, counts } : prev));
+        })
+      : null;
+    broadcastRef.current = channel;
+
     const pollId = window.setInterval(() => {
       if (document.hidden || !shareToken) return;
       fetchInvitation(shareToken)
@@ -125,6 +136,8 @@ export function InvitationPage() {
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
       window.clearInterval(pollId);
+      channel?.disconnect();
+      broadcastRef.current = null;
     };
   }, [shareToken, loadInvitation]);
 
@@ -142,6 +155,7 @@ export function InvitationPage() {
 
   const handleCountsUpdated = (counts: ContributionCounts) => {
     setCapsule((prev) => (prev ? { ...prev, counts } : prev));
+    broadcastRef.current?.broadcastCounts(counts);
   };
 
   const replayReveal = () => {
@@ -213,16 +227,12 @@ export function InvitationPage() {
       )}
       <div className="invitation-hero">
         <div className="invitation-copy">
-          <p className="eyebrow-tag">
-            {capsule.isUnlocked ? "Unlocked · New Year 2027 Reveal" : "Private Invitation"}
-          </p>
           <h1 className="hero-headline">For {capsule.recipientName}</h1>
           <p className="invitation-greeting">&ldquo;{capsule.greetingMessage}&rdquo;</p>
-          {sharedGreeting && (
-            <p className="muted-copy">
-              Curated by <strong>{capsule.creatorName}</strong> · {sharedGreeting.sharedNote}
-            </p>
-          )}
+          <p className="muted-copy">
+            From <strong>{capsule.creatorName}</strong>
+            {sharedGreeting ? ` · ${sharedGreeting.sharedNote}` : ""}
+          </p>
 
           <CountdownDisplay
             unlockAt={capsule.unlockAt}
@@ -249,7 +259,7 @@ export function InvitationPage() {
           </div>
         </div>
 
-        <div className="invitation-stage">
+        <div className="invitation-stage lg-showcase">
           <CapsuleViewport
             customization={capsule.customization}
             recipientName={capsule.recipientName}
@@ -257,48 +267,33 @@ export function InvitationPage() {
             className="invitation-capsule-viewport"
             ariaLabel={`3D Time Capsule for ${capsule.recipientName}`}
           />
-          <div className="stage-status-chip">
-            {capsule.isUnlocked ? (
-              <>
-                <Unlock size={13} />
-                <span>Capsule Opened</span>
-                {hasAnimatedReveal && (
-                  <button type="button" className="btn-link-subtle" onClick={replayReveal}>
-                    <RotateCcw size={12} /> Replay Opening
-                  </button>
-                )}
-              </>
-            ) : (
-              <>
-                <Lock size={13} />
-                <span>Sealed until midnight IST · No account needed to contribute</span>
-              </>
-            )}
-          </div>
+          {capsule.isUnlocked && hasAnimatedReveal && (
+            <div className="stage-status-chip">
+              <Unlock size={13} />
+              <span>Unlocked</span>
+              <button type="button" className="btn-link-subtle" onClick={replayReveal}>
+                <RotateCcw size={12} /> Replay Opening
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
       {!capsule.isUnlocked ? (
-        <section className="contribution-entry-section" aria-label="Add your contribution">
+        <section className="contribution-entry-section" aria-label="Add contribution">
           <div className="section-heading-row">
             <div>
-              <h2>Leave Something Inside Before Midnight</h2>
-              <p className="muted-copy">
-                Every photo, mystery note, and wish stays completely hidden until the backend
-                release clock opens the vault.
-              </p>
+              <h2>Add Inside</h2>
             </div>
           </div>
 
           <div className="contribution-cards-3">
-            <article className="experience-card">
+            <article className="experience-card lg-surface">
               <div className="experience-icon">
-                <Camera size={20} strokeWidth={1.75} />
+                <Camera size={18} strokeWidth={1.6} />
               </div>
-              <h3>1. Memory Page</h3>
-              <p>
-                Add up to two photographs from 2026 with captions and an optional memory date.
-              </p>
+              <h3>Memory Page</h3>
+              <p>Up to two 2026 photos.</p>
               <button
                 type="button"
                 className="btn btn-primary"
@@ -308,14 +303,12 @@ export function InvitationPage() {
               </button>
             </article>
 
-            <article className="experience-card">
+            <article className="experience-card lg-surface">
               <div className="experience-icon">
-                <Mail size={20} strokeWidth={1.75} />
+                <Mail size={18} strokeWidth={1.6} />
               </div>
-              <h3>2. Mystery Box</h3>
-              <p>
-                Seal an honest note or surprise reflection inside an archival wax envelope.
-              </p>
+              <h3>Mystery Box</h3>
+              <p>One sealed note with emoji.</p>
               <button
                 type="button"
                 className="btn btn-primary"
@@ -325,15 +318,12 @@ export function InvitationPage() {
               </button>
             </article>
 
-            <article className="experience-card">
+            <article className="experience-card lg-surface">
               <div className="experience-icon">
-                <Sparkles size={20} strokeWidth={1.75} />
+                <Sparkles size={18} strokeWidth={1.6} />
               </div>
-              <h3>3. Wish Jar — 2027</h3>
-              <p>
-                Write one shining wish for {capsule.recipientName}&apos;s coming year and drop it into
-                the 3D jar.
-              </p>
+              <h3>Wish Jar 2027</h3>
+              <p>One personal New Year wish.</p>
               <button
                 type="button"
                 className="btn btn-primary"
@@ -348,8 +338,7 @@ export function InvitationPage() {
         <section className="reveal-collection-section" aria-label="Unlocked 2027 Collection">
           <div className="section-heading-row">
             <div>
-              <p className="eyebrow-tag">Unlocked Collection</p>
-              <h2>Memories, Sealed Notes &amp; 2027 Wishes</h2>
+              <h2>Unlocked 2027 Collection</h2>
             </div>
           </div>
           {collection && (

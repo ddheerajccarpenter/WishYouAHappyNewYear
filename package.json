@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "node scripts/dev-bootstrap.mjs && cf dev",
     "build": "vite build",
-    "deploy": "vite build && cf deploy",
+    "build:pages": "vite build && node scripts/prepare-pages-dist.mjs",
+    "deploy": "npm run build:pages && npx --yes wrangler pages deploy dist --project-name=wishyouahappynewyear --branch=main --commit-dirty=true",
     "preview": "node scripts/dev-bootstrap.mjs && cf dev",
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "test": "vitest run",

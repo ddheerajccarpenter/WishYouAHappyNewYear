@@ -198,15 +198,13 @@ export function ManageCapsulePage() {
   if (!ownerData || !draftCustomization) {
     return (
       <section className="page-container narrow-container">
-        <div className="auth-vault-card">
+        <div className="auth-vault-card lg-surface">
           <div className="experience-icon">
-            <KeyRound size={22} strokeWidth={1.75} />
+            <KeyRound size={20} strokeWidth={1.6} />
           </div>
-          <p className="eyebrow-tag">Owner Recovery Portal</p>
-          <h1 className="section-title">Unlock Private Capsule Controls</h1>
+          <h1 className="section-title">Open Owner Controls</h1>
           <p className="muted-copy">
-            Enter the private recovery credential generated when your capsule was created. Owner
-            credentials are never stored in plain text or exposed in public URLs.
+            Enter the private `NY27` recovery key saved when creating your capsule.
           </p>
 
           <form onSubmit={handleRecoverSubmit} className="field-stack">
@@ -246,10 +244,10 @@ export function ManageCapsulePage() {
     <section className="page-container">
       <div className="manage-header">
         <div>
-          <p className="eyebrow-tag">
-            Private Owner Workspace · Key ending ••••-{ownerData.ownerSecretHint}
+          <p className="muted-copy">
+            Key ending ••••-{ownerData.ownerSecretHint}
           </p>
-          <h1 className="section-title">{ownerData.capsule.recipientName}&apos;s Time Capsule</h1>
+          <h1 className="section-title">{ownerData.capsule.recipientName}&apos;s Capsule</h1>
         </div>
         <div className="header-actions-row">
           <Link to={`/c/${ownerData.shareToken}`} className="btn btn-secondary btn-sm">
@@ -303,7 +301,7 @@ export function ManageCapsulePage() {
 
       <div className="manage-grid">
         <div className="manage-left-col">
-          <section className="panel-card">
+          <section className="panel-card lg-surface">
             <h2>Invitation Link &amp; Cards</h2>
             <p className="muted-copy">
               Current link status:{" "}
@@ -388,7 +386,7 @@ export function ManageCapsulePage() {
             )}
           </section>
 
-          <section className="panel-card">
+          <section className="panel-card lg-surface">
             <div className="section-heading-row">
               <h2>Details &amp; 3D Customization</h2>
               <button
@@ -429,7 +427,7 @@ export function ManageCapsulePage() {
         </div>
 
         <aside className="manage-right-col">
-          <div className="preview-stage-card">
+          <div className="preview-stage-card lg-showcase">
             <CountdownDisplay
               unlockAt={ownerData.capsule.unlockAt}
               serverTimeMs={ownerData.capsule.serverTimeMs}
@@ -448,11 +446,10 @@ export function ManageCapsulePage() {
       <section className="reveal-collection-section">
         <div className="section-heading-row">
           <div>
-            <p className="eyebrow-tag">Collection Vault</p>
             <h2>
               {ownerData.capsule.isUnlocked
-                ? "Open & Manage Received Memories"
-                : "Sealed Until Release"}
+                ? "Received Memories"
+                : "Sealed Until Midnight IST"}
             </h2>
           </div>
         </div>

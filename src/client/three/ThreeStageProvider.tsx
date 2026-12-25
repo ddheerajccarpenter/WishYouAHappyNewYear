@@ -11,6 +11,7 @@ import {
 } from "./assets";
 import { CapsuleStageRig, type CapsuleViewportOptions } from "./capsuleScene";
 import { ChainSpearCursorController } from "./chainSpearCursor";
+import { createSoftSparkTexture } from "./materials";
 
 interface RegisteredViewport {
   id: string;
@@ -199,11 +200,12 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     if (!canvas) return;
 
     let renderer: THREE.WebGLRenderer;
+    const initialDpr = Math.min(window.devicePixelRatio || 1, isFinePointer ? 1.5 : 1.25);
     try {
       renderer = new THREE.WebGLRenderer({
         canvas,
         alpha: true,
-        antialias: true,
+        antialias: initialDpr < 1.25,
         powerPreference: "high-performance",
       });
     } catch {
@@ -212,7 +214,11 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     }
 
     rendererRef.current = renderer;
-    let currentDpr = Math.min(window.devicePixelRatio || 1, isFinePointer ? 2 : 1.5);
+    const glCtx = renderer.getContext();
+    const dbg = glCtx.getExtension("WEBGL_debug_renderer_info");
+    const gpuName = dbg ? String(glCtx.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "";
+    const isSoftwareGpu = /swiftshader|llvmpipe|softpipe|microsoft basic/i.test(gpuName);
+    let currentDpr = isSoftwareGpu ? 1 : initialDpr;
     renderer.setPixelRatio(currentDpr);
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -257,22 +263,78 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     bgWarm.position.set(-4, -1.5, 4);
     bgScene.add(bgAmbient, bgKey, bgWarm);
 
-    // Subtle atmospheric starlight field
-    const starCount = 72;
+    // Warm New Year midnight horizon backdrop (gives Liquid Glass panels real light to refract at <0.2ms/frame)
+    const horizonGeo = new THREE.PlaneGeometry(36, 22);
+    const horizonMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uIntensity: { value: 1 },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        varying vec2 vUv;
+        uniform float uTime;
+        uniform float uIntensity;
+        void main() {
+          vec3 nightTop = vec3(0.035, 0.039, 0.055);
+          vec3 charcoalMid = vec3(0.075, 0.078, 0.098);
+          vec3 goldCore = vec3(0.78, 0.60, 0.31);
+          vec3 ivoryFlare = vec3(0.96, 0.89, 0.75);
+
+          float y = vUv.y;
+          vec3 col = mix(nightTop, charcoalMid, smoothstep(0.0, 0.65, y));
+
+          // Subtle rightward champagne horizon glow behind hero showcase and glass cards
+          vec2 rightArc = vec2(0.72 + sin(uTime * 0.18) * 0.03, 0.44);
+          float dMain = length((vUv - rightArc) * vec2(1.0, 1.45));
+          float auraMain = exp(-dMain * 3.1) * 0.42 * uIntensity;
+
+          // Secondary left warm candlelight bounce behind countdown & glass controls
+          vec2 leftArc = vec2(0.24, 0.32 + cos(uTime * 0.14) * 0.02);
+          float dLeft = length((vUv - leftArc) * vec2(0.9, 1.6));
+          float auraLeft = exp(-dLeft * 3.6) * 0.24 * uIntensity;
+
+          // Fine horizon band
+          float band = exp(-pow((y - 0.36) * 6.5, 2.0)) * 0.18 * uIntensity;
+
+          col += goldCore * (auraMain + auraLeft + band);
+          col += ivoryFlare * exp(-dMain * 6.4) * 0.16 * uIntensity;
+
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+      depthWrite: false,
+      depthTest: false,
+    });
+    const bgHorizon = new THREE.Mesh(horizonGeo, horizonMat);
+    bgHorizon.position.set(0, 0, -14);
+    bgScene.add(bgHorizon);
+
+    // Subtle soft atmospheric ember starlight field
+    const starCount = 56;
     const starPos = new Float32Array(starCount * 3);
     for (let i = 0; i < starCount; i += 1) {
       starPos[i * 3] = (((i * 73) % 100) / 100 - 0.5) * 18;
       starPos[i * 3 + 1] = (((i * 41) % 100) / 100 - 0.5) * 11;
-      starPos[i * 3 + 2] = -3 - ((i * 19) % 100) / 12;
+      starPos[i * 3 + 2] = -3 - ((i * 19) % 100) / 14;
     }
+    const starTex = createSoftSparkTexture();
     const starGeo = new THREE.BufferGeometry();
     starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
     const starMat = new THREE.PointsMaterial({
-      color: "#D9B56C",
-      size: 0.05,
+      color: "#EAC884",
+      map: starTex,
+      size: 0.14,
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.52,
       depthWrite: false,
+      blending: THREE.AdditiveBlending,
     });
     const bgStars = new THREE.Points(starGeo, starMat);
     bgScene.add(bgStars);
@@ -360,6 +422,7 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     let frameTimeAccum = 0;
     let droppedFrames = 0;
     let statsTimer = lastTime;
+    let lastIdleRender = 0;
 
     const markActive = () => {
       lastActivityTime = performance.now();
@@ -420,6 +483,13 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
         return;
       }
 
+      // Reduce ambient-only rendering frequency when no 3D viewport is active and user is idle
+      if (viewportsRef.current.size === 0 && !isRecentlyActive && now - lastIdleRender < 66) {
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+      lastIdleRender = now;
+
       const width = window.innerWidth;
       const height = window.innerHeight;
 
@@ -431,8 +501,10 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
       bgAmbient.intensity = 0.72 * intensity;
       bgKey.intensity = 1.35 * intensity;
       bgWarm.intensity = 2.2 * intensity;
+      horizonMat.uniforms.uIntensity.value = intensity;
 
       if (!reducedMotionRef.current) {
+        horizonMat.uniforms.uTime.value = now * 0.001;
         bgCamera.position.x += (pointerOffsetX * 0.42 - bgCamera.position.x) * (1 - Math.exp(-3 * dt));
         bgCamera.position.y += (0.4 - pointerOffsetY * 0.25 - bgCamera.position.y) * (1 - Math.exp(-3 * dt));
         bgCamera.lookAt(0, 0, 0);
@@ -467,6 +539,8 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
           const aspect = rect.width / Math.max(rect.height, 1);
           if (Math.abs(vp.rig.camera.aspect - aspect) > 0.01) {
             vp.rig.camera.aspect = aspect;
+            vp.rig.camera.position.z =
+              aspect < 1.18 ? 6.75 * Math.min(1.45, 1.18 / Math.max(aspect, 0.55)) : 6.75;
             vp.rig.camera.updateProjectionMatrix();
           }
 
@@ -548,6 +622,9 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
       }
       starGeo.dispose();
       starMat.dispose();
+      starTex.dispose();
+      horizonGeo.dispose();
+      horizonMat.dispose();
       envTarget.dispose();
       envTextureRef.current = null;
       renderer.dispose();

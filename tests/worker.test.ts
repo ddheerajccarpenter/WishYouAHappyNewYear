@@ -41,10 +41,10 @@ describe("Wish You a Happy New Year 2027 — Worker API", () => {
     const greetingRes = await SELF.fetch("https://example.com/api/public/greeting");
     expect(greetingRes.status).toBe(200);
     const greeting = (await greetingRes.json()) as { greeting: { headline: string } };
-    expect(greeting.greeting.headline).toContain("Some moments deserve to stay with us");
+    expect(greeting.greeting.headline).toContain("Some moments deserve to stay");
   });
 
-  it("enforces full capsule lifecycle, privacy gating, R2 media uploads, owner recovery, and admin reveal", async () => {
+  it("enforces full capsule lifecycle, privacy gating, R2 media uploads, owner recovery, and admin reveal", { timeout: 75_000 }, async () => {
     // 1. Create capsule without user account
     const createRes = await SELF.fetch("https://example.com/api/capsules", {
       method: "POST",

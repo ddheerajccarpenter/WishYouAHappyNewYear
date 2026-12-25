@@ -8,6 +8,7 @@ import {
   readOwnerSession,
   type AppEnv,
 } from "../lib/auth";
+import { getBackend } from "../lib/backend";
 import {
   generateShareToken,
   hashClientIp,
@@ -15,14 +16,7 @@ import {
   sha256Hex,
   timingSafeEqualStrings,
 } from "../lib/crypto";
-import {
-  fetchUnlockedCollection,
-  getContributionCounts,
-  isCapsuleUnlocked,
-  toPublicCapsuleSummary,
-  writeSecurityLog,
-  type CapsuleRow,
-} from "../lib/db";
+import { isCapsuleUnlocked, toPublicCapsuleSummary } from "../lib/db";
 
 export const ownerRoutes = new Hono<AppEnv>();
 
@@ -39,25 +33,19 @@ ownerRoutes.post("/recover", async (c) => {
     return c.json({ error: "Enter a valid recovery credential.", code: "VALIDATION_ERROR" }, 400);
   }
 
+  const backend = getBackend(c.env);
   const normalized = normalizeRecoveryCode(parsed.data.recoveryCode);
   const providedHash = await sha256Hex(normalized);
   const pepper = getTokenPepper(c.env);
   const ipHash = await hashClientIp(c.req.raw, pepper);
 
-  let row: CapsuleRow | null = null;
-  if (parsed.data.capsuleId) {
-    row = await c.env.DB.prepare("SELECT * FROM capsules WHERE id = ?")
-      .bind(parsed.data.capsuleId)
-      .first<CapsuleRow>();
-  } else {
-    row = await c.env.DB.prepare("SELECT * FROM capsules WHERE owner_secret_hash = ?")
-      .bind(providedHash)
-      .first<CapsuleRow>();
-  }
+  const row = parsed.data.capsuleId
+    ? await backend.getCapsuleById(parsed.data.capsuleId)
+    : await backend.getCapsuleBySecretHash(providedHash);
 
   if (!row || !(await timingSafeEqualStrings(providedHash, row.owner_secret_hash))) {
     c.executionCtx.waitUntil(
-      writeSecurityLog(c.env.DB, {
+      backend.writeSecurityLog({
         eventType: "owner.auth_failed",
         actorType: "owner",
         capsuleId: parsed.data.capsuleId ?? null,
@@ -72,7 +60,7 @@ ownerRoutes.post("/recover", async (c) => {
   }
 
   c.executionCtx.waitUntil(
-    writeSecurityLog(c.env.DB, {
+    backend.writeSecurityLog({
       eventType: "owner.auth_success",
       actorType: "owner",
       capsuleId: row.id,
@@ -84,13 +72,14 @@ ownerRoutes.post("/recover", async (c) => {
   const cookie = await issueOwnerCookie(c, row.id);
   c.header("Set-Cookie", cookie);
 
-  const counts = await getContributionCounts(c.env.DB, row.id);
-  const collection = isCapsuleUnlocked(row.unlock_at)
-    ? await fetchUnlockedCollection(c.env.DB, row)
+  const counts = await backend.getContributionCounts(row.id);
+  const nowMs = Date.now();
+  const collection = isCapsuleUnlocked(row.unlock_at, nowMs)
+    ? await backend.fetchUnlockedCollection(row, nowMs)
     : null;
 
   return c.json({
-    capsule: toPublicCapsuleSummary(row, counts),
+    capsule: toPublicCapsuleSummary(row, counts, nowMs),
     shareToken: row.share_token,
     shareStatus: row.share_status,
     ownerSecretHint: row.owner_secret_hint,
@@ -117,20 +106,20 @@ ownerRoutes.get("/capsule", async (c) => {
     return c.json({ error: "Owner recovery session required.", code: "UNAUTHORIZED" }, 401);
   }
 
-  const row = await c.env.DB.prepare("SELECT * FROM capsules WHERE id = ?")
-    .bind(session.capsuleId)
-    .first<CapsuleRow>();
+  const backend = getBackend(c.env);
+  const row = await backend.getCapsuleById(session.capsuleId);
   if (!row) {
     return c.json({ error: "Capsule not found.", code: "NOT_FOUND" }, 404);
   }
 
-  const counts = await getContributionCounts(c.env.DB, row.id);
-  const collection = isCapsuleUnlocked(row.unlock_at)
-    ? await fetchUnlockedCollection(c.env.DB, row)
+  const counts = await backend.getContributionCounts(row.id);
+  const nowMs = Date.now();
+  const collection = isCapsuleUnlocked(row.unlock_at, nowMs)
+    ? await backend.fetchUnlockedCollection(row, nowMs)
     : null;
 
   return c.json({
-    capsule: toPublicCapsuleSummary(row, counts),
+    capsule: toPublicCapsuleSummary(row, counts, nowMs),
     shareToken: row.share_token,
     shareStatus: row.share_status,
     ownerSecretHint: row.owner_secret_hint,
@@ -159,9 +148,8 @@ ownerRoutes.patch("/capsule", async (c) => {
     );
   }
 
-  const existing = await c.env.DB.prepare("SELECT * FROM capsules WHERE id = ?")
-    .bind(session.capsuleId)
-    .first<CapsuleRow>();
+  const backend = getBackend(c.env);
+  const existing = await backend.getCapsuleById(session.capsuleId);
   if (!existing) {
     return c.json({ error: "Capsule not found.", code: "NOT_FOUND" }, 404);
   }
@@ -173,28 +161,26 @@ ownerRoutes.patch("/capsule", async (c) => {
     : existing.customization_json;
   const nowIso = new Date().toISOString();
 
-  await c.env.DB.prepare(
-    `UPDATE capsules
-     SET recipient_name = ?, greeting_message = ?, customization_json = ?, updated_at = ?
-     WHERE id = ?`,
-  )
-    .bind(nextRecipient, nextGreeting, nextCustomization, nowIso, existing.id)
-    .run();
+  await backend.updateCapsuleOwner(existing.id, {
+    recipient_name: nextRecipient,
+    greeting_message: nextGreeting,
+    customization_json: nextCustomization,
+    updated_at: nowIso,
+  });
 
-  const updated = await c.env.DB.prepare("SELECT * FROM capsules WHERE id = ?")
-    .bind(existing.id)
-    .first<CapsuleRow>();
+  const updated = await backend.getCapsuleById(existing.id);
   if (!updated) {
     return c.json({ error: "Capsule not found after update.", code: "NOT_FOUND" }, 404);
   }
 
-  const counts = await getContributionCounts(c.env.DB, updated.id);
-  const collection = isCapsuleUnlocked(updated.unlock_at)
-    ? await fetchUnlockedCollection(c.env.DB, updated)
+  const counts = await backend.getContributionCounts(updated.id);
+  const nowMs = Date.now();
+  const collection = isCapsuleUnlocked(updated.unlock_at, nowMs)
+    ? await backend.fetchUnlockedCollection(updated, nowMs)
     : null;
 
   return c.json({
-    capsule: toPublicCapsuleSummary(updated, counts),
+    capsule: toPublicCapsuleSummary(updated, counts, nowMs),
     shareToken: updated.share_token,
     shareStatus: updated.share_status,
     ownerSecretHint: updated.owner_secret_hint,
@@ -208,9 +194,8 @@ ownerRoutes.post("/capsule/rotate-link", async (c) => {
     return c.json({ error: "Owner recovery session required.", code: "UNAUTHORIZED" }, 401);
   }
 
-  const existing = await c.env.DB.prepare("SELECT * FROM capsules WHERE id = ?")
-    .bind(session.capsuleId)
-    .first<CapsuleRow>();
+  const backend = getBackend(c.env);
+  const existing = await backend.getCapsuleById(session.capsuleId);
   if (!existing) {
     return c.json({ error: "Capsule not found.", code: "NOT_FOUND" }, 404);
   }
@@ -220,17 +205,10 @@ ownerRoutes.post("/capsule/rotate-link", async (c) => {
   const pepper = getTokenPepper(c.env);
   const ipHash = await hashClientIp(c.req.raw, pepper);
 
-  await c.env.DB.batch([
-    c.env.DB.prepare(
-      "INSERT OR IGNORE INTO revoked_tokens (token, capsule_id, revoked_at) VALUES (?, ?, ?)",
-    ).bind(existing.share_token, existing.id, nowIso),
-    c.env.DB.prepare(
-      "UPDATE capsules SET share_token = ?, share_status = 'active', updated_at = ? WHERE id = ?",
-    ).bind(newToken, nowIso, existing.id),
-  ]);
+  await backend.rotateShareToken(existing.id, existing.share_token, newToken, nowIso);
 
   c.executionCtx.waitUntil(
-    writeSecurityLog(c.env.DB, {
+    backend.writeSecurityLog({
       eventType: "share.rotated",
       actorType: "owner",
       capsuleId: existing.id,
@@ -248,9 +226,8 @@ ownerRoutes.post("/capsule/revoke-link", async (c) => {
     return c.json({ error: "Owner recovery session required.", code: "UNAUTHORIZED" }, 401);
   }
 
-  const existing = await c.env.DB.prepare("SELECT * FROM capsules WHERE id = ?")
-    .bind(session.capsuleId)
-    .first<CapsuleRow>();
+  const backend = getBackend(c.env);
+  const existing = await backend.getCapsuleById(session.capsuleId);
   if (!existing) {
     return c.json({ error: "Capsule not found.", code: "NOT_FOUND" }, 404);
   }
@@ -259,17 +236,10 @@ ownerRoutes.post("/capsule/revoke-link", async (c) => {
   const pepper = getTokenPepper(c.env);
   const ipHash = await hashClientIp(c.req.raw, pepper);
 
-  await c.env.DB.batch([
-    c.env.DB.prepare(
-      "INSERT OR IGNORE INTO revoked_tokens (token, capsule_id, revoked_at) VALUES (?, ?, ?)",
-    ).bind(existing.share_token, existing.id, nowIso),
-    c.env.DB.prepare(
-      "UPDATE capsules SET share_status = 'revoked', updated_at = ? WHERE id = ?",
-    ).bind(nowIso, existing.id),
-  ]);
+  await backend.revokeShareToken(existing.id, existing.share_token, nowIso);
 
   c.executionCtx.waitUntil(
-    writeSecurityLog(c.env.DB, {
+    backend.writeSecurityLog({
       eventType: "share.revoked",
       actorType: "owner",
       capsuleId: existing.id,
@@ -287,13 +257,10 @@ ownerRoutes.post("/capsule/restore-link", async (c) => {
     return c.json({ error: "Owner recovery session required.", code: "UNAUTHORIZED" }, 401);
   }
 
+  const backend = getBackend(c.env);
   const newToken = generateShareToken(18);
   const nowIso = new Date().toISOString();
-  await c.env.DB.prepare(
-    "UPDATE capsules SET share_token = ?, share_status = 'active', updated_at = ? WHERE id = ?",
-  )
-    .bind(newToken, nowIso, session.capsuleId)
-    .run();
+  await backend.restoreShareToken(session.capsuleId, newToken, nowIso);
 
   return c.json({ shareToken: newToken, shareStatus: "active" as const });
 });
@@ -305,9 +272,8 @@ ownerRoutes.post("/mystery-boxes/:id/open", async (c) => {
   }
 
   const boxId = c.req.param("id");
-  const capsule = await c.env.DB.prepare("SELECT * FROM capsules WHERE id = ?")
-    .bind(session.capsuleId)
-    .first<CapsuleRow>();
+  const backend = getBackend(c.env);
+  const capsule = await backend.getCapsuleById(session.capsuleId);
   if (!capsule) {
     return c.json({ error: "Capsule not found.", code: "NOT_FOUND" }, 404);
   }
@@ -317,11 +283,7 @@ ownerRoutes.post("/mystery-boxes/:id/open", async (c) => {
   }
 
   const nowIso = new Date().toISOString();
-  await c.env.DB.prepare(
-    "UPDATE mystery_boxes SET is_opened = 1, opened_at = COALESCE(opened_at, ?) WHERE id = ? AND capsule_id = ?",
-  )
-    .bind(nowIso, boxId, session.capsuleId)
-    .run();
+  await backend.markMysteryBoxOpened(boxId, session.capsuleId, nowIso);
 
   return c.json({ ok: true, openedAt: nowIso });
 });
@@ -334,39 +296,15 @@ ownerRoutes.delete("/contributions/:type/:id", async (c) => {
 
   const type = c.req.param("type");
   const itemId = c.req.param("id");
-
-  if (type === "memory") {
-    const photos = await c.env.DB.prepare(
-      "SELECT r2_key FROM memory_photos WHERE memory_entry_id = ? AND capsule_id = ?",
-    )
-      .bind(itemId, session.capsuleId)
-      .all<{ r2_key: string }>();
-
-    await c.env.DB.prepare("DELETE FROM memory_entries WHERE id = ? AND capsule_id = ?")
-      .bind(itemId, session.capsuleId)
-      .run();
-
-    if (photos.results.length > 0) {
-      c.executionCtx.waitUntil(
-        Promise.allSettled(photos.results.map((p) => c.env.MEDIA_BUCKET.delete(p.r2_key))),
-      );
-    }
-    return c.json({ ok: true });
+  if (type !== "memory" && type !== "mystery" && type !== "wish") {
+    return c.json({ error: "Unsupported contribution type.", code: "INVALID_TYPE" }, 400);
   }
 
-  if (type === "mystery") {
-    await c.env.DB.prepare("DELETE FROM mystery_boxes WHERE id = ? AND capsule_id = ?")
-      .bind(itemId, session.capsuleId)
-      .run();
-    return c.json({ ok: true });
+  const backend = getBackend(c.env);
+  const deletedKeys = await backend.deleteOwnerContribution(type, itemId, session.capsuleId);
+  if (deletedKeys.length > 0) {
+    c.executionCtx.waitUntil(backend.deleteMedia(deletedKeys));
   }
 
-  if (type === "wish") {
-    await c.env.DB.prepare("DELETE FROM wishes WHERE id = ? AND capsule_id = ?")
-      .bind(itemId, session.capsuleId)
-      .run();
-    return c.json({ ok: true });
-  }
-
-  return c.json({ error: "Unsupported contribution type.", code: "INVALID_TYPE" }, 400);
+  return c.json({ ok: true });
 });

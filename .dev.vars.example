@@ -1,4 +1,6 @@
 # Local Cloudflare Worker secrets for `cf dev` (auto-synced from `.env` by `npm run dev`)
+SUPABASE_URL=
+SUPABASE_SERVICE_ROLE_KEY=
 TOKEN_PEPPER=
 ADMIN_EMAIL=
 ADMIN_PASSCODE=

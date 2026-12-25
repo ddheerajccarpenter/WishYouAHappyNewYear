@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Lock, Sparkles } from "lucide-react";
+import { Lock, Sun } from "lucide-react";
 import { RELEASE_DISPLAY_LABEL } from "../../shared/constants";
 import { computeCountdown, type CountdownSnapshot } from "../lib/countdown";
 
@@ -36,17 +36,17 @@ export function CountdownDisplay({
 
   if (snapshot.isReached) {
     return (
-      <div className={`countdown-unlocked ${compact ? "countdown-unlocked--compact" : ""}`}>
-        <Sparkles size={16} strokeWidth={1.75} />
-        <span>2027 Release Window Open · {RELEASE_DISPLAY_LABEL}</span>
+      <div className={`countdown-unlocked lg-surface ${compact ? "countdown-unlocked--compact" : ""}`}>
+        <Sun size={15} strokeWidth={1.6} />
+        <span>Unlocked · {RELEASE_DISPLAY_LABEL}</span>
       </div>
     );
   }
 
   return (
-    <div className={`countdown-block ${compact ? "countdown-block--compact" : ""}`}>
+    <div className={`countdown-block lg-surface ${compact ? "countdown-block--compact" : ""}`}>
       <div className="countdown-eyebrow">
-        <Lock size={13} strokeWidth={1.75} />
+        <Lock size={13} strokeWidth={1.6} />
         <span>Unlocks {RELEASE_DISPLAY_LABEL}</span>
       </div>
       <div className="countdown-grid" aria-live="polite">

@@ -1,26 +1,16 @@
 import React, { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
-import {
-  Clock,
-  Compass,
-  ExternalLink,
-  Info,
-  KeyRound,
-  MousePointer,
-  Sparkles,
-} from "lucide-react";
-import { CANONICAL_URL, SKETCHFAB_ASSETS } from "../../shared/constants";
+import { Compass, ExternalLink, MousePointer } from "lucide-react";
+import { SKETCHFAB_ASSETS } from "../../shared/constants";
 import { useThreeStage } from "../three/ThreeStageProvider";
 import { AccessibleModal } from "./MotionPrimitives";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [creditsOpen, setCreditsOpen] = useState(false);
-  const [perfOpen, setPerfOpen] = useState(false);
   const {
     fireAsset,
     spearAsset,
     metrics,
-    reducedMotion,
     isFinePointer,
     stageEnabled,
     setStageEnabled,
@@ -29,11 +19,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   } = useThreeStage();
 
   const spearReady = spearAsset.status === "ready";
-  const cursorLabel = !customCursorEnabled
-    ? "Native Cursor"
-    : spearReady
-      ? "3D Cursor"
-      : "Native Cursor";
 
   return (
     <div className="app-shell">
@@ -41,16 +26,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         Skip to content
       </a>
 
-      <header className="site-header">
+      <header className="site-header lg-header">
         <div className="site-header-inner">
           <Link to="/" className="brand-mark">
-            <span className="brand-emblem" aria-hidden="true">
-              <Sparkles size={15} strokeWidth={1.75} />
-            </span>
-            <span className="brand-copy">
-              <span className="brand-title">2027 Time Capsule</span>
-              <span className="brand-sub">Midnight Archive</span>
-            </span>
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
+              className="brand-glyph"
+            >
+              <rect x="7.5" y="3" width="9" height="18" rx="4.5" stroke="currentColor" strokeWidth="1.5" />
+              <line x1="6.5" y1="12" x2="17.5" y2="12" stroke="currentColor" strokeWidth="1.5" />
+              <circle cx="12" cy="8.2" r="1.2" fill="currentColor" />
+            </svg>
+            <span className="brand-title">2027 Capsule</span>
           </Link>
 
           <nav className="site-nav" aria-label="Primary">
@@ -58,54 +49,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span>Overview</span>
             </NavLink>
             <NavLink to="/create" className={({ isActive }) => `nav-link ${isActive ? "is-active" : ""}`}>
-              <span>Create Capsule</span>
+              <span>Create</span>
             </NavLink>
             <NavLink to="/manage" className={({ isActive }) => `nav-link ${isActive ? "is-active" : ""}`}>
-              <KeyRound size={14} strokeWidth={1.75} />
-              <span>Owner Access</span>
+              <span>Recover</span>
             </NavLink>
           </nav>
 
           <div className="header-utilities">
-            {isFinePointer && (
+            {isFinePointer && spearReady && (
               <button
                 type="button"
-                className={`utility-btn ${customCursorEnabled && spearReady ? "is-active" : ""}`}
+                className={`utility-btn lg-pill ${customCursorEnabled ? "is-active" : ""}`}
                 onClick={() => setCustomCursorEnabled(!customCursorEnabled)}
-                title={
-                  spearReady
-                    ? "Switch between 3D Chain Spear cursor and native browser pointer"
-                    : "Cursor preference saved (Chain Spear GLB awaiting local placement)"
-                }
                 aria-pressed={customCursorEnabled}
               >
-                <MousePointer size={14} strokeWidth={1.75} />
-                <span className="hide-sm">{cursorLabel}</span>
+                <MousePointer size={14} strokeWidth={1.6} />
+                <span className="hide-sm">{customCursorEnabled ? "3D Cursor" : "Native Cursor"}</span>
               </button>
             )}
             <button
               type="button"
-              className={`utility-btn ${stageEnabled && metrics.webglSupported ? "is-active" : ""}`}
+              className={`utility-btn lg-pill ${stageEnabled && metrics.webglSupported ? "is-active" : ""}`}
               onClick={() => setStageEnabled(!stageEnabled)}
               disabled={!metrics.webglSupported}
-              title={
-                metrics.webglSupported
-                  ? "Enable or pause 3D WebGL stage rendering"
-                  : "WebGL unavailable — static fallback active"
-              }
               aria-pressed={stageEnabled && metrics.webglSupported}
             >
-              <Compass size={14} strokeWidth={1.75} />
-              <span>{metrics.webglSupported ? (stageEnabled ? "3D Stage On" : "3D Stage Off") : "Static Mode"}</span>
-            </button>
-            <button
-              type="button"
-              className="utility-btn"
-              onClick={() => setPerfOpen(true)}
-              aria-label="Rendering metrics and 3D asset status"
-              title="Inspect FPS, frame time, and 3D asset status"
-            >
-              <Info size={14} strokeWidth={1.75} />
+              <Compass size={14} strokeWidth={1.6} />
+              <span>{metrics.webglSupported ? (stageEnabled ? "3D On" : "3D Off") : "Static"}</span>
             </button>
           </div>
         </div>
@@ -117,154 +88,72 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <footer className="site-footer">
         <div className="site-footer-inner">
-          <div className="footer-meta">
-            <span>New Year 2027 Digital Time Capsule · No account. No sign-up. Just share.</span>
-            <span className="footer-sep" aria-hidden="true">·</span>
-            <span>Private capsules remain sealed and excluded from search indexing until release</span>
-          </div>
+          <span>2027 Time Capsule · No account needed</span>
           <div className="footer-links">
             <button type="button" className="footer-link-btn" onClick={() => setCreditsOpen(true)}>
-              3D Credits &amp; Attribution
+              Credits
             </button>
             <Link to="/manage" className="footer-link">
-              Recover Capsule
+              Open Key
             </Link>
-            <a href={CANONICAL_URL} className="footer-link" rel="canonical">
-              Canonical
-            </a>
           </div>
         </div>
       </footer>
 
       <AccessibleModal
         isOpen={creditsOpen}
-        title="3D Asset Credits & Licensing"
+        title="Asset Credits & Licensing"
         onClose={() => setCreditsOpen(false)}
       >
         <div className="credits-stack">
-          <p className="muted-copy">
-            Visitor contributions require no personal accounts and remain sealed until January 1,
-            2027, 12:00 AM IST. Required 3D artist attributions:
-          </p>
-
-          <article className="credit-card">
+          <article className="credit-card lg-surface">
             <div className="credit-head">
               <strong>{SKETCHFAB_ASSETS.fireInTheSky.title}</strong>
-              <span className="badge-subtle">{fireAsset.status === "ready" ? "GLB Active" : fireAsset.status}</span>
+              <span className="badge-subtle">{fireAsset.status === "ready" ? "Loaded" : "Linked"}</span>
             </div>
             <p>
-              Author:{" "}
               <a href={SKETCHFAB_ASSETS.fireInTheSky.authorUrl} target="_blank" rel="noreferrer">
-                {SKETCHFAB_ASSETS.fireInTheSky.authorName} ({SKETCHFAB_ASSETS.fireInTheSky.authorHandle})
-                <ExternalLink size={12} />
+                {SKETCHFAB_ASSETS.fireInTheSky.authorName}
               </a>
-            </p>
-            <p>
-              License:{" "}
+              {" · "}
               <a href={SKETCHFAB_ASSETS.fireInTheSky.licenseUrl} target="_blank" rel="noreferrer">
                 {SKETCHFAB_ASSETS.fireInTheSky.licenseLabel}
               </a>
               {" · "}
               <a href={SKETCHFAB_ASSETS.fireInTheSky.sketchfabUrl} target="_blank" rel="noreferrer">
-                Original Sketchfab Source
+                Sketchfab <ExternalLink size={12} />
               </a>
             </p>
           </article>
 
-          <article className="credit-card">
+          <article className="credit-card lg-surface">
             <div className="credit-head">
               <strong>{SKETCHFAB_ASSETS.chainSpear.title}</strong>
-              <span className="badge-subtle">{spearAsset.status === "ready" ? "GLB Active" : spearAsset.status}</span>
+              <span className="badge-subtle">{spearAsset.status === "ready" ? "Loaded" : "Linked"}</span>
             </div>
             <p>
-              Uploader:{" "}
               <a href={SKETCHFAB_ASSETS.chainSpear.authorUrl} target="_blank" rel="noreferrer">
-                {SKETCHFAB_ASSETS.chainSpear.authorName} ({SKETCHFAB_ASSETS.chainSpear.authorHandle})
-                <ExternalLink size={12} />
-              </a>
-            </p>
-            <p>
-              License:{" "}
-              <a href={SKETCHFAB_ASSETS.chainSpear.licenseUrl} target="_blank" rel="noreferrer">
-                {SKETCHFAB_ASSETS.chainSpear.licenseLabel}
+                {SKETCHFAB_ASSETS.chainSpear.authorName}
               </a>
               {" · "}
               <a href={SKETCHFAB_ASSETS.chainSpear.sketchfabUrl} target="_blank" rel="noreferrer">
-                Original Sketchfab Source
+                Sketchfab <ExternalLink size={12} />
               </a>
             </p>
           </article>
-        </div>
-      </AccessibleModal>
 
-      <AccessibleModal
-        isOpen={perfOpen}
-        title="Rendering & Accessibility Controls"
-        onClose={() => setPerfOpen(false)}
-      >
-        <div className="credits-stack">
-          <div className="telemetry-grid">
-            <div className="telemetry-cell">
-              <span>Frame Rate</span>
-              <strong className="mono-num">
-                {metrics.webglSupported && stageEnabled ? `${metrics.fps} FPS` : "Static"}
-              </strong>
+          <article className="credit-card lg-surface">
+            <div className="credit-head">
+              <strong>Dafora Display Font</strong>
+              <span className="badge-subtle">Personal Use</span>
             </div>
-            <div className="telemetry-cell">
-              <span>Frame Time</span>
-              <strong className="mono-num">{metrics.avgFrameMs} ms</strong>
-            </div>
-            <div className="telemetry-cell">
-              <span>Dropped Frames</span>
-              <strong className="mono-num">{metrics.droppedFrames}</strong>
-            </div>
-            <div className="telemetry-cell">
-              <span>Quality Tier</span>
-              <strong>{stageEnabled ? metrics.qualityTier : "paused"}</strong>
-            </div>
-            <div className="telemetry-cell">
-              <span>Reduced Motion</span>
-              <strong>{reducedMotion ? "Active" : "Standard"}</strong>
-            </div>
-          </div>
-
-          <div className="credits-stack">
-            <label className="toggle-row">
-              <input
-                type="checkbox"
-                checked={stageEnabled}
-                onChange={(e) => setStageEnabled(e.target.checked)}
-              />
-              <span>Enable 3D WebGL stage and Time Capsule rendering</span>
-            </label>
-            {isFinePointer && (
-              <label className="toggle-row">
-                <input
-                  type="checkbox"
-                  checked={customCursorEnabled}
-                  onChange={(e) => setCustomCursorEnabled(e.target.checked)}
-                />
-                <span>Use 3D Chain Spear desktop cursor when available (native pointer on text inputs)</span>
-              </label>
-            )}
-          </div>
-
-          <div className="asset-status-list">
-            <div className="asset-row">
-              <Clock size={14} />
-              <span>
-                Fire in the Sky GLB: <strong>{fireAsset.status}</strong>
-                {fireAsset.status === "ready" && ` (${fireAsset.triangleCount.toLocaleString()} tris)`}
-              </span>
-            </div>
-            <div className="asset-row">
-              <MousePointer size={14} />
-              <span>
-                Chain Spear GLB: <strong>{spearAsset.status}</strong>
-                {spearAsset.status === "ready" && ` (${spearAsset.triangleCount.toLocaleString()} tris)`}
-              </span>
-            </div>
-          </div>
+            <p>
+              Slide Shoot Type ·{" "}
+              <a href="https://www.dafont.com/dafora.font" target="_blank" rel="noreferrer">
+                DaFont <ExternalLink size={12} />
+              </a>
+            </p>
+          </article>
         </div>
       </AccessibleModal>
     </div>

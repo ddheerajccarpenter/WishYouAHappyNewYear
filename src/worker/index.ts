@@ -1,20 +1,24 @@
 import { Hono } from "hono";
 import type { AppEnv } from "./lib/auth";
-import { publicRoutes } from "./routes/public";
-import { ownerRoutes } from "./routes/owner";
-import { adminRoutes } from "./routes/admin";
-import type { CapsuleRow } from "./lib/db";
+import { getBackend } from "./lib/backend";
 import { ensureSchemaReady } from "./lib/schema";
+import { adminRoutes } from "./routes/admin";
+import { ownerRoutes } from "./routes/owner";
+import { publicRoutes } from "./routes/public";
 
 const app = new Hono<AppEnv>();
 
 app.use("/api/*", async (c, next) => {
   const start = Date.now();
-  await ensureSchemaReady(c.env.DB, c.env);
+  const backend = getBackend(c.env);
+  if (backend.driver === "d1" && c.env.DB) {
+    await ensureSchemaReady(c.env.DB, c.env);
+  }
   await next();
   console.log(
     JSON.stringify({
       message: "api_request",
+      driver: backend.driver,
       method: c.req.method,
       path: c.req.path,
       status: c.res.status,
@@ -33,8 +37,6 @@ app.all("/api/*", (c) => {
   return c.json({ error: "API endpoint not found.", code: "ENDPOINT_NOT_FOUND" }, 404);
 });
 
-// Safe invitation HTML responder: prevents private contents from leaking into crawlers
-// and injects only a generic invitation or recipient display greeting into Open Graph tags.
 app.get("/c/:shareToken", async (c) => {
   const shareToken = c.req.param("shareToken");
   const indexRequest = new Request(new URL("/index.html", c.req.url), {
@@ -52,11 +54,11 @@ app.get("/c/:shareToken", async (c) => {
     "You have been invited to leave a 2026 memory, a mystery note, or a wish for New Year 2027.";
 
   try {
-    const capsule = await c.env.DB.prepare(
-      "SELECT recipient_name, share_status, is_moderated_hidden FROM capsules WHERE share_token = ?",
-    )
-      .bind(shareToken)
-      .first<Pick<CapsuleRow, "recipient_name" | "share_status" | "is_moderated_hidden">>();
+    const backend = getBackend(c.env);
+    if (backend.driver === "d1" && c.env.DB) {
+      await ensureSchemaReady(c.env.DB, c.env);
+    }
+    const capsule = await backend.getSafeInvitationMeta(shareToken);
     if (capsule && capsule.share_status === "active" && capsule.is_moderated_hidden === 0) {
       const cleanName = capsule.recipient_name.replace(/[<>"'&]/g, "").slice(0, 60);
       if (cleanName) {
@@ -64,7 +66,7 @@ app.get("/c/:shareToken", async (c) => {
       }
     }
   } catch {
-    // Fallback to generic invitation metadata if DB is unreachable
+    // Fallback to generic invitation metadata if backend is temporarily unreachable
   }
 
   let html = await assetResponse.text();
@@ -110,7 +112,12 @@ app.get("/meadmindheerajdc", async (c) => {
 });
 
 app.all("*", async (c) => {
-  return c.env.ASSETS.fetch(c.req.raw);
+  const url = new URL(c.req.url);
+  const res = await c.env.ASSETS.fetch(c.req.raw);
+  if (res.status === 404 && !url.pathname.split("/").pop()?.includes(".")) {
+    return c.env.ASSETS.fetch(new Request(new URL("/index.html", c.req.url), c.req.raw));
+  }
+  return res;
 });
 
 app.onError((error, c) => {

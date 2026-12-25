@@ -2,30 +2,31 @@
 
 ## 1. Platform & Deployment Topology
 
-- **Target Host:** `https://wishyouahappynewyear.pages.dev/`
-- **Runtime:** Cloudflare Workers with Workers Static Assets and `@cloudflare/vite-plugin`, configured via typed `cloudflare.config.ts` and managed with the `cf` CLI (`cf dev`, `cf deploy`, `cf d1`, `cf r2`).
-- **Frontend:** React 19 + TypeScript + Vite + React Router + Three.js + Lucide Icons.
-- **Backend:** Hono TypeScript API inside the Cloudflare Worker (`src/worker/index.ts`), backed by:
-  - **Cloudflare D1 (`DB`)**: Relational metadata, capsules, contributors, memories, mystery boxes, wishes, revoked invitation tokens, and security audit logs (`migrations/0001_initial.sql`).
-  - **Cloudflare R2 (`MEDIA_BUCKET`)**: Binary memory photograph storage (`capsules/{capsuleId}/memories/{photoId}.{ext}`) served only through release-authorized `/api/media/:photoId`.
+- **Production Target:** `https://wishyouahappynewyear.pages.dev/` (Cloudflare Pages project `wishyouahappynewyear` using Advanced Mode `_worker.js` and `_routes.json`).
+- **Build & Deploy Pipeline:**
+  - Local dev server: `npm run dev` (syncs secrets via `scripts/dev-bootstrap.mjs` and runs `cf dev`).
+  - Pages build: `npm run build:pages` (`vite build` + `scripts/prepare-pages-dist.mjs`, copying static assets, `_worker.js`, and `_routes.json` into `dist/`).
+  - Deploy: `npm run deploy` (`npx --yes wrangler pages deploy dist --project-name=wishyouahappynewyear --branch=main --commit-dirty=true`, used because `cf` CLI `v1.4.0` does not yet support legacy Pages direct upload).
+- **Frontend:** React 19 + TypeScript + Vite + React Router + Three.js + Lucide Icons + `uqr`.
+- **Backend (`src/worker/index.ts`):** Hono API backed by a unified `BackendStore` abstraction (`src/worker/lib/backend.ts`):
+  - **Primary (Supabase Postgres + Storage):** `src/worker/lib/supabaseBackend.ts` uses `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` server-side for the 9 relational tables (`capsules`, `contributors`, `memory_entries`, `memory_photos`, `mystery_boxes`, `wishes`, `revoked_tokens`, `security_logs`, `admin_sessions`) and the private `capsule-media` Storage bucket (`capsules/{capsuleId}/memories/{photoId}.{ext}`).
+  - **Realtime Count Sync (`src/client/lib/supabaseRealtime.ts`):** Uses `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` over Supabase Realtime WebSocket Broadcast (`realtime:capsule-${shareToken}`) for live contribution count updates without reading private tables on the client.
+  - **Local Test Fallback:** `src/worker/lib/d1Backend.ts` automatically activates Miniflare Cloudflare D1 + R2 when `DISABLE_SUPABASE="true"` (used by `vitest`).
+  - **Gitignore Security:** `.env`, `.dev.vars`, `*.sql`, `migrations/`, `dist/`, and `.cloudflare/` remain ignored from Git tracking.
 
 ## 2. Authoritative Release & Access Model
 
 - **Release Timestamp:** `2027-01-01T00:00:00+05:30` (`2026-12-31T18:30:00.000Z` UTC).
-- **Server-Side Gate:** The Worker evaluates `isUnlocked = Date.now() >= Date.parse(capsule.unlock_at)`. Animation state never grants access. Before unlock, public invitation endpoints return metadata and contribution counts only — photographs, mystery messages, and wishes are withheld and `/api/media/:photoId` returns `403 CAPSULE_LOCKED`.
-- **Account-Free Visitors:** Ordinary visitors create capsules and contribute memories, mystery boxes, and wishes without creating accounts.
-- **Owner Recovery & Session:** Creating a capsule issues a one-time recovery credential (`NY27-XXXX-XXXX-XXXX`) stored only as a SHA-256 hash (`owner_secret_hash`) and verified with `crypto.subtle.timingSafeEqual`. Owners authenticate into an `HttpOnly`, HMAC-SHA256-signed session cookie (`ny27_owner`). Recovery credentials are never placed in URLs.
-- **Link Revocation & Rotation:** Revoking or rotating `share_token` writes the retired token to `revoked_tokens`, enabling distinct `410 INVITATION_REVOKED` vs `404 INVITATION_INVALID` responses.
-- **Admin Dashboard (`/admin`):** Protected by a separate server-side admin passcode (`ADMIN_PASSCODE` secret) with constant-time hash comparison, `HttpOnly` signed cookie (`ny27_admin`), and immutable logging in `security_logs`.
+- **Server-Side Gate:** The Worker evaluates `isUnlocked` against database release timestamps and `Date.now()`. Client countdown clocks are informational only; before release, private photos, mystery messages, and wishes are withheld and `/api/media/:photoId` returns `403 CAPSULE_LOCKED`.
+- **Account-Free Visitors:** Ordinary visitors create capsules (`/create`) and contribute memories, mystery notes, and wishes (`/c/:shareToken`) with zero signup, login, email, or OTP.
+- **Owner Recovery & Session:** Creating a capsule issues a one-time recovery credential (`NY27-XXXX-XXXX-XXXX`), stored as a SHA-256 hash (`owner_secret_hash`) verified with `crypto.subtle.timingSafeEqual`. Owners recover into an `HttpOnly`, HMAC-SHA256-signed cookie (`ny27_owner`).
+- **Link Revocation & Rotation:** Revoking or rotating `share_token` logs the retired token in `revoked_tokens`, separating `410 INVITATION_REVOKED` from `404 INVITATION_INVALID`.
+- **Hidden Admin Route (`/meadmindheerajdc`):** Standard `/admin` returns 404 Page Not Found. `/meadmindheerajdc` requires server-verified `ADMIN_EMAIL` and `ADMIN_PASSCODE`, uses `HttpOnly` HMAC-signed session cookies (`ny27_admin`), audits activity in `security_logs`, and enforces at most **2 concurrent open admin pages** via `admin_sessions`, periodic heartbeats, and `navigator.sendBeacon("/api/admin/tab-close")`.
 
-## 3. Shared WebGL Architecture & Sketchfab Asset Integration
+## 3. Shared WebGL Architecture & Asset Integration
 
-- **Single Shared WebGL Context:** `ThreeStageProvider` mounts one fixed full-viewport `<canvas>` (`pointer-events: none`) using one `THREE.WebGLRenderer` and one centralized `requestAnimationFrame` loop.
-- **Viewport Scissoring:** Using `setScissorTest(true)`, the single renderer draws:
-  1. The atmospheric background (`Fire in the Sky` GLB when available, or nocturnal atmospheric studio lighting / official Sketchfab embed mode).
-  2. Interactive DOM-anchored 3D viewports (landing hero Time Capsule, `/create` live customizer, `/c/:shareToken` capsule / reveal / Wish Jar).
-  3. Top HUD pass for the **Chain Spear** 3D cursor on `(hover: hover) and (pointer: fine)` devices (`clearDepth()`, orthographic/perspective HUD projection, tip aligned to pointer hotspot).
-- **Asset Licensing & Paths:**
-  - `public/models/fire-in-the-sky.glb` — *...Fire in the sky* by WON (`won1`), CC Attribution 4.0 (`https://sketchfab.com/3d-models/fire-in-the-sky-06d903f5dc5245699adf38192f77fbb6`).
-  - `public/models/chain-spear.glb` — *Chain Spear* by photon (`Professor_E12`), CC Attribution 4.0 on Sketchfab (SFM port from Doom: The Dark Ages, `https://sketchfab.com/3d-models/chain-spear-529b62e289264c44840072248281334a`).
-  - Progressive loading via `GLTFLoader` + `DRACOLoader` + `MeshoptDecoder`, automatic quality scaling against a 16.67 ms (60 FPS) frame budget, idle pause, `visibilitychange` pause, and full WebGL-free static fallback.
+- **Single Shared WebGL Context:** `src/client/three/ThreeStageProvider.tsx` renders one fixed full-viewport `<canvas>` (`pointer-events: none`) with one `THREE.WebGLRenderer` and one centralized `requestAnimationFrame` loop.
+- **Viewport Scissoring & Adaptive Framing:** `setScissorTest(true)` renders the champagne midnight horizon GLSL shader, DOM-anchored 3D Time Capsule viewports (`CapsuleViewport`), and the optional **Chain Spear** HUD cursor pass (`(hover: hover) and (pointer: fine)`). Narrow viewports (`aspect < 1.18`) pull the camera distance back proportionally so mobile framing preserves the pedestal and rings cleanly.
+- **Idle & Power Budgeting:** Pauses on hidden tabs (`document.hidden`), throttles ambient background draws when no viewport is mounted and user input is idle, supports `prefers-reduced-motion`, adapts DPR for mobile/software WebGL rasterizers, and preserves full non-WebGL static fallbacks (`3D Off` toggle or unsupported GPU).
+- **Modal Wish Jar (`ContributionFlows.tsx`):** Uses a responsive, tone-reactive vector Crystal Wish Jar (`WishJarArtwork`) inside `WishJarModal` so modal backdrops do not obscure the background WebGL layer.
+- **Sketchfab Model Paths (`public/models/`):** Loaders (`GLTFLoader`, `DRACOLoader`, `MeshoptDecoder`) and Credits links are configured for `fire-in-the-sky.glb` and `chain-spear.glb`; local `.glb` files are absent because direct Sketchfab downloads require an authenticated session (`HTTP 401`).

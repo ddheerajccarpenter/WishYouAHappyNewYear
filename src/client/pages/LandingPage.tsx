@@ -1,48 +1,39 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, Camera, KeyRound, Mail, Sparkles } from "lucide-react";
+import { ArrowRight, Camera, Mail, Sparkles } from "lucide-react";
 import { COMMON_NEW_YEAR_GREETING, RELEASE_AT_ISO } from "../../shared/constants";
 import { DEFAULT_CUSTOMIZATION } from "../../shared/customization";
 import { fetchGreeting } from "../lib/api";
-import { useThreeStage } from "../three/ThreeStageProvider";
 import { CapsuleViewport } from "../components/CapsuleViewport";
 import { CountdownDisplay } from "../components/CountdownDisplay";
 import { AccessibleModal, EditorialReveal } from "../components/MotionPrimitives";
 
 type ContributionIntent = "memory" | "mystery" | "wish";
 
-const EXPERIENCE_META: Record<
-  ContributionIntent,
-  { title: string; summary: string }
-> = {
+const EXPERIENCE_META: Record<ContributionIntent, { title: string; summary: string }> = {
   memory: {
     title: "Memory Page",
-    summary:
-      "Enter the invitation link or token for the capsule where you want to upload up to two 2026 photographs with captions.",
+    summary: "Enter an invitation link to add up to two 2026 photos.",
   },
   mystery: {
     title: "Mystery Box",
-    summary:
-      "Enter the invitation link or token to seal a private mystery note with emoji and optional anonymity.",
+    summary: "Enter an invitation link to seal one note with emoji.",
   },
   wish: {
     title: "Wish Jar 2027",
-    summary:
-      "Enter the invitation link or token to drop one personal 2027 wish into the glowing jar.",
+    summary: "Enter an invitation link to drop a 2027 wish.",
   },
 };
 
 export function LandingPage() {
   const navigate = useNavigate();
-  const { fireAsset, stageEnabled } = useThreeStage();
 
   const [serverTimeMs, setServerTimeMs] = useState<number | undefined>(undefined);
   const [releaseAt, setReleaseAt] = useState<string>(RELEASE_AT_ISO);
-  const [greeting, setGreeting] = useState<{
-    headline: string;
-    supportingLine: string;
-    sharedNote: string;
-  }>({ ...COMMON_NEW_YEAR_GREETING });
+  const [greeting, setGreeting] = useState<{ headline: string; supportingLine: string }>({
+    headline: COMMON_NEW_YEAR_GREETING.headline,
+    supportingLine: COMMON_NEW_YEAR_GREETING.supportingLine,
+  });
 
   const [openModalVisible, setOpenModalVisible] = useState(false);
   const [targetIntent, setTargetIntent] = useState<ContributionIntent | null>(null);
@@ -60,11 +51,10 @@ export function LandingPage() {
         setGreeting({
           headline: res.greeting.headline,
           supportingLine: res.greeting.supportingLine,
-          sharedNote: res.greeting.sharedNote,
         });
       })
       .catch(() => {
-        // Fallback to static greeting constants when offline
+        // Fallback to local constants
       });
     return () => {
       active = false;
@@ -82,7 +72,7 @@ export function LandingPage() {
     setOpenError(null);
     const trimmed = openInput.trim();
     if (!trimmed) {
-      setOpenError("Paste an invitation URL, share token, or recovery key.");
+      setOpenError("Enter an invitation link or NY27 recovery key.");
       return;
     }
 
@@ -95,7 +85,7 @@ export function LandingPage() {
     const urlMatch = trimmed.match(/\/c\/([^/?#]+)/i);
     const token = urlMatch ? urlMatch[1] : trimmed.replace(/[^a-zA-Z0-9_-]/g, "");
     if (!token || token.length < 6) {
-      setOpenError("Enter a valid invitation link (/c/...) or NY27-... recovery credential.");
+      setOpenError("Invalid link or recovery key.");
       return;
     }
 
@@ -113,124 +103,87 @@ export function LandingPage() {
       <section className="hero-stage">
         <div className="hero-grid">
           <div className="hero-copy-col">
-            <EditorialReveal delayMs={40}>
-              <p className="eyebrow-tag">New Year 2027 · Midnight Time Capsule</p>
-            </EditorialReveal>
-
-            <EditorialReveal delayMs={90}>
+            <EditorialReveal delayMs={30}>
               <h1 className="hero-headline">{greeting.headline}</h1>
             </EditorialReveal>
 
-            <EditorialReveal delayMs={140}>
+            <EditorialReveal delayMs={80}>
               <p className="hero-supporting">{greeting.supportingLine}</p>
             </EditorialReveal>
 
-            <EditorialReveal delayMs={180}>
-              <blockquote className="shared-greeting-note">{greeting.sharedNote}</blockquote>
-            </EditorialReveal>
-
-            <EditorialReveal delayMs={220}>
+            <EditorialReveal delayMs={130}>
               <CountdownDisplay unlockAt={releaseAt} serverTimeMs={serverTimeMs} />
             </EditorialReveal>
 
-            <EditorialReveal delayMs={260}>
-              <div className="hero-cta-block">
-                <div className="hero-actions">
-                  <Link to="/create" className="btn btn-primary">
-                    <span>Create My Capsule</span>
-                    <ArrowRight size={16} strokeWidth={1.75} />
-                  </Link>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => openExperienceDialog(null)}
-                  >
-                    <KeyRound size={15} strokeWidth={1.75} />
-                    <span>Open Existing Capsule</span>
-                  </button>
-                </div>
-                <p className="zero-account-pill">No account. No sign-up. Just share.</p>
+            <EditorialReveal delayMs={170}>
+              <div className="hero-actions">
+                <Link to="/create" className="btn btn-primary">
+                  <span>Create Capsule</span>
+                  <ArrowRight size={16} strokeWidth={1.6} />
+                </Link>
+                <button
+                  type="button"
+                  className="btn btn-glass"
+                  onClick={() => openExperienceDialog(null)}
+                >
+                  <span>Open Capsule</span>
+                </button>
               </div>
             </EditorialReveal>
           </div>
 
           <div className="hero-visual-col">
-            <div className="hero-capsule-frame">
+            <div className="hero-capsule-frame lg-showcase">
               <CapsuleViewport
                 customization={DEFAULT_CUSTOMIZATION}
                 recipientName="2027 Archive"
                 className="hero-capsule-viewport"
                 ariaLabel="Interactive 3D New Year 2027 Time Capsule centerpiece"
               />
-              <div className="hero-capsule-caption">
-                <span>
-                  {stageEnabled && fireAsset.status === "loading"
-                    ? `Loading 3D environment (${Math.round(fireAsset.progress * 100)}%)`
-                    : "Drag to inspect capsule · Unlocks Jan 1, 2027 · 12:00 AM IST"}
-                </span>
-              </div>
             </div>
           </div>
         </div>
 
-        <div className="pillars-strip" aria-label="Three contribution experiences">
+        <div className="pillars-strip" aria-label="Contribution modes">
           <button
             type="button"
-            className="pillar-card pillar-card--interactive"
+            className="pillar-card pillar-card--interactive lg-surface"
             onClick={() => openExperienceDialog("memory")}
           >
             <div className="pillar-icon">
-              <Camera size={17} strokeWidth={1.75} />
+              <Camera size={17} strokeWidth={1.6} />
             </div>
             <div className="pillar-body">
               <h2>Memory Page</h2>
-              <p>
-                Up to two 2026 photographs with optional captions and dates stored in a private
-                vault.
-              </p>
-              <span className="pillar-action">
-                Add photo memory <ArrowRight size={13} />
-              </span>
+              <p>Up to two 2026 photos</p>
             </div>
           </button>
 
           <button
             type="button"
-            className="pillar-card pillar-card--interactive"
+            className="pillar-card pillar-card--interactive lg-surface"
             onClick={() => openExperienceDialog("mystery")}
           >
             <div className="pillar-icon">
-              <Mail size={17} strokeWidth={1.75} />
+              <Mail size={17} strokeWidth={1.6} />
             </div>
             <div className="pillar-body">
               <h2>Mystery Box</h2>
-              <p>
-                One sealed mystery message with emoji support and optional anonymous display until
-                midnight.
-              </p>
-              <span className="pillar-action">
-                Compose mystery note <ArrowRight size={13} />
-              </span>
+              <p>One sealed note with emoji</p>
             </div>
           </button>
 
           <button
             type="button"
-            className="pillar-card pillar-card--interactive"
+            className="pillar-card pillar-card--interactive lg-surface"
             onClick={() => openExperienceDialog("wish")}
           >
             <div className="pillar-icon">
-              <Sparkles size={17} strokeWidth={1.75} />
+              <Sparkles size={17} strokeWidth={1.6} />
             </div>
             <div className="pillar-body">
               <h2>Wish Jar 2027</h2>
-              <p>
-                One personal wish per contributor for the coming year inside the illuminated 2027
-                jar.
-              </p>
-              <span className="pillar-action">
-                Place 2027 wish <ArrowRight size={13} />
-              </span>
+              <p>One wish for next year</p>
             </div>
           </button>
         </div>
@@ -245,24 +198,16 @@ export function LandingPage() {
           <p className="muted-copy">
             {targetIntent
               ? EXPERIENCE_META[targetIntent].summary
-              : "Paste a friend's invitation link (/c/...) to contribute memories, or enter your private owner recovery key (NY27-XXXX-XXXX-XXXX) to manage a capsule."}
+              : "Paste an invitation link (/c/...) or your NY27 recovery key."}
           </p>
 
           <label className="field-label">
-            <span>
-              {targetIntent
-                ? "Invitation Link or Share Token"
-                : "Invitation Link, Share Token, or Owner Recovery Key"}
-            </span>
+            <span>Invitation link or key</span>
             <input
               type="text"
               value={openInput}
               onChange={(e) => setOpenInput(e.target.value)}
-              placeholder={
-                targetIntent
-                  ? "https://wishyouahappynewyear.pages.dev/c/..."
-                  : "https://wishyouahappynewyear.pages.dev/c/... or NY27-...."
-              }
+              placeholder="https://wishyouahappynewyear.pages.dev/c/..."
               autoFocus
             />
           </label>
@@ -274,31 +219,18 @@ export function LandingPage() {
           )}
 
           <div className="modal-actions">
-            {targetIntent ? (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => {
-                  setOpenModalVisible(false);
-                  navigate("/create");
-                }}
-              >
-                Create New Capsule Instead
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => {
-                  setOpenModalVisible(false);
-                  navigate("/manage");
-                }}
-              >
-                Go to Recovery Portal
-              </button>
-            )}
+            <button
+              type="button"
+              className="btn btn-glass"
+              onClick={() => {
+                setOpenModalVisible(false);
+                navigate(targetIntent ? "/create" : "/manage");
+              }}
+            >
+              {targetIntent ? "Create New" : "Recovery Portal"}
+            </button>
             <button type="submit" className="btn btn-primary">
-              <span>{targetIntent ? `Continue to ${EXPERIENCE_META[targetIntent].title}` : "Open Capsule"}</span>
+              <span>{targetIntent ? `Continue` : "Open"}</span>
               <ArrowRight size={15} />
             </button>
           </div>

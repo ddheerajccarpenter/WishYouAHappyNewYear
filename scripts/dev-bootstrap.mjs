@@ -26,10 +26,21 @@ function parseEnvFile(filePath) {
 
 // 1. Sync Worker runtime secrets from `.env` -> `.dev.vars` for `cf dev`
 const envVars = parseEnvFile(envPath);
-const secretKeys = ["TOKEN_PEPPER", "ADMIN_EMAIL", "ADMIN_PASSCODE"];
+const resolvedSupabaseUrl = envVars.SUPABASE_URL || envVars.VITE_SUPABASE_URL;
+const mergedVars = {
+  ...envVars,
+  ...(resolvedSupabaseUrl ? { SUPABASE_URL: resolvedSupabaseUrl } : {}),
+};
+const secretKeys = [
+  "SUPABASE_URL",
+  "SUPABASE_SERVICE_ROLE_KEY",
+  "TOKEN_PEPPER",
+  "ADMIN_EMAIL",
+  "ADMIN_PASSCODE",
+];
 const devVarsLines = secretKeys
-  .filter((k) => Boolean(envVars[k]))
-  .map((k) => `${k}=${envVars[k]}`);
+  .filter((k) => Boolean(mergedVars[k]))
+  .map((k) => `${k}=${mergedVars[k]}`);
 
 if (devVarsLines.length > 0) {
   fs.writeFileSync(devVarsPath, `${devVarsLines.join("\n")}\n`, "utf8");

@@ -11,14 +11,9 @@ import {
   readAdminSession,
   type AppEnv,
 } from "../lib/auth";
+import { getBackend } from "../lib/backend";
 import { hashClientIp, timingSafeEqualStrings } from "../lib/crypto";
-import {
-  getContributionCounts,
-  isCapsuleUnlocked,
-  parseCustomization,
-  writeSecurityLog,
-  type CapsuleRow,
-} from "../lib/db";
+import { isCapsuleUnlocked, parseCustomization } from "../lib/db";
 
 export const adminRoutes = new Hono<AppEnv>();
 
@@ -49,69 +44,6 @@ function resolveTabId(c: { req: { header: (k: string) => string | undefined } },
   return fallback && fallback.length >= 4 ? fallback : "default-tab";
 }
 
-function slotKey(sessionId: string, tabId: string): string {
-  return `${sessionId}:${tabId}`;
-}
-
-async function pruneStaleAdminTabs(db: D1Database, nowMs: number): Promise<void> {
-  const staleCutoff = new Date(nowMs - ADMIN_TAB_IDLE_TTL_MS).toISOString();
-  const nowIso = new Date(nowMs).toISOString();
-  await db
-    .prepare("DELETE FROM admin_sessions WHERE last_seen_at < ? OR expires_at <= ?")
-    .bind(staleCutoff, nowIso)
-    .run();
-}
-
-async function countActiveAdminPages(db: D1Database, nowMs: number): Promise<number> {
-  const staleCutoff = new Date(nowMs - ADMIN_TAB_IDLE_TTL_MS).toISOString();
-  const nowIso = new Date(nowMs).toISOString();
-  const row = await db
-    .prepare("SELECT COUNT(*) as c FROM admin_sessions WHERE last_seen_at >= ? AND expires_at > ?")
-    .bind(staleCutoff, nowIso)
-    .first<{ c: number }>();
-  return Number(row?.c ?? 0);
-}
-
-async function acquireOrRefreshAdminPageSlot(
-  db: D1Database,
-  params: { sessionId: string; tabId: string; ipHash: string; expiresAtIso: string },
-): Promise<{ allowed: boolean; activePages: number }> {
-  const nowMs = Date.now();
-  const nowIso = new Date(nowMs).toISOString();
-  await pruneStaleAdminTabs(db, nowMs);
-
-  const key = slotKey(params.sessionId, params.tabId);
-  const existing = await db
-    .prepare("SELECT session_id FROM admin_sessions WHERE session_id = ?")
-    .bind(key)
-    .first<{ session_id: string }>();
-
-  if (existing) {
-    await db
-      .prepare("UPDATE admin_sessions SET last_seen_at = ?, expires_at = ? WHERE session_id = ?")
-      .bind(nowIso, params.expiresAtIso, key)
-      .run();
-    const activePages = await countActiveAdminPages(db, nowMs);
-    return { allowed: true, activePages };
-  }
-
-  const activeCount = await countActiveAdminPages(db, nowMs);
-  if (activeCount >= MAX_CONCURRENT_ADMIN_PAGES) {
-    return { allowed: false, activePages: activeCount };
-  }
-
-  await db
-    .prepare(
-      `INSERT INTO admin_sessions (session_id, tab_id, ip_hash, last_seen_at, expires_at, created_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-    )
-    .bind(key, params.tabId, params.ipHash, nowIso, params.expiresAtIso, nowIso)
-    .run();
-
-  const activePages = await countActiveAdminPages(db, nowMs);
-  return { allowed: true, activePages };
-}
-
 function parsePagination(c: { req: { query: (k: string) => string | undefined } }) {
   const page = Math.max(1, Number.parseInt(c.req.query("page") ?? "1", 10) || 1);
   const pageSize = Math.min(50, Math.max(1, Number.parseInt(c.req.query("pageSize") ?? "15", 10) || 15));
@@ -133,6 +65,7 @@ adminRoutes.post("/login", async (c) => {
     return c.json({ error: "Admin ID (email) and password are required.", code: "VALIDATION_ERROR" }, 400);
   }
 
+  const backend = getBackend(c.env);
   const pepper = getTokenPepper(c.env);
   const ipHash = await hashClientIp(c.req.raw, pepper);
   const expectedEmail = getAdminEmail(c.env);
@@ -145,7 +78,7 @@ adminRoutes.post("/login", async (c) => {
 
   if (!emailOk || !passcodeOk) {
     c.executionCtx.waitUntil(
-      writeSecurityLog(c.env.DB, {
+      backend.writeSecurityLog({
         eventType: "admin.login_failed",
         actorType: "admin",
         ipHash,
@@ -160,16 +93,18 @@ adminRoutes.post("/login", async (c) => {
   const tabId = resolveTabId(c, parsed.data.tabId);
   const { cookie, expiresAtIso } = await issueAdminCookie(c, sessionId);
 
-  const slot = await acquireOrRefreshAdminPageSlot(c.env.DB, {
+  const slot = await backend.acquireOrRefreshAdminSlot({
     sessionId,
     tabId,
     ipHash,
     expiresAtIso,
+    maxPages: MAX_CONCURRENT_ADMIN_PAGES,
+    idleTtlMs: ADMIN_TAB_IDLE_TTL_MS,
   });
 
   if (!slot.allowed) {
     c.executionCtx.waitUntil(
-      writeSecurityLog(c.env.DB, {
+      backend.writeSecurityLog({
         eventType: "admin.session_limit_reached",
         actorType: "admin",
         ipHash,
@@ -188,7 +123,7 @@ adminRoutes.post("/login", async (c) => {
   }
 
   c.executionCtx.waitUntil(
-    writeSecurityLog(c.env.DB, {
+    backend.writeSecurityLog({
       eventType: "admin.login_success",
       actorType: "admin",
       ipHash,
@@ -227,17 +162,21 @@ adminRoutes.post("/release-sessions", async (c) => {
     return c.json({ error: "Invalid admin credentials.", code: "INVALID_ADMIN_CREDENTIALS" }, 401);
   }
 
-  await c.env.DB.prepare("DELETE FROM admin_sessions").run();
+  const backend = getBackend(c.env);
+  await backend.clearAllAdminSlots();
+
   const pepper = getTokenPepper(c.env);
   const ipHash = await hashClientIp(c.req.raw, pepper);
   const sessionId = crypto.randomUUID();
   const tabId = resolveTabId(c, parsed.data.tabId);
   const { cookie, expiresAtIso } = await issueAdminCookie(c, sessionId);
-  const slot = await acquireOrRefreshAdminPageSlot(c.env.DB, {
+  const slot = await backend.acquireOrRefreshAdminSlot({
     sessionId,
     tabId,
     ipHash,
     expiresAtIso,
+    maxPages: MAX_CONCURRENT_ADMIN_PAGES,
+    idleTtlMs: ADMIN_TAB_IDLE_TTL_MS,
   });
 
   c.header("Set-Cookie", cookie);
@@ -260,9 +199,8 @@ adminRoutes.post("/tab-close", async (c) => {
     bodyTabId = undefined;
   }
   const tabId = resolveTabId(c, bodyTabId);
-  await c.env.DB.prepare("DELETE FROM admin_sessions WHERE session_id = ?")
-    .bind(slotKey(session.sessionId, tabId))
-    .run();
+  const backend = getBackend(c.env);
+  await backend.deleteAdminSlot(session.sessionId, tabId);
   return c.json({ ok: true });
 });
 
@@ -270,9 +208,8 @@ adminRoutes.post("/logout", async (c) => {
   const session = await readAdminSession(c);
   if (session) {
     const tabId = resolveTabId(c);
-    await c.env.DB.prepare("DELETE FROM admin_sessions WHERE session_id = ?")
-      .bind(slotKey(session.sessionId, tabId))
-      .run();
+    const backend = getBackend(c.env);
+    await backend.deleteAdminSlot(session.sessionId, tabId);
   }
   c.header("Set-Cookie", clearCookieHeader(c.req.raw, ADMIN_COOKIE_NAME));
   return c.json({ ok: true });
@@ -283,14 +220,17 @@ adminRoutes.get("/session", async (c) => {
   if (!session) {
     return c.json({ authenticated: false }, 401);
   }
+  const backend = getBackend(c.env);
   const tabId = resolveTabId(c);
   const pepper = getTokenPepper(c.env);
   const ipHash = await hashClientIp(c.req.raw, pepper);
-  const slot = await acquireOrRefreshAdminPageSlot(c.env.DB, {
+  const slot = await backend.acquireOrRefreshAdminSlot({
     sessionId: session.sessionId,
     tabId,
     ipHash,
     expiresAtIso: new Date(session.exp).toISOString(),
+    maxPages: MAX_CONCURRENT_ADMIN_PAGES,
+    idleTtlMs: ADMIN_TAB_IDLE_TTL_MS,
   });
 
   if (!slot.allowed) {
@@ -318,14 +258,17 @@ adminRoutes.post("/heartbeat", async (c) => {
   if (!session) {
     return c.json({ error: "Admin authentication required.", code: "ADMIN_UNAUTHORIZED" }, 401);
   }
+  const backend = getBackend(c.env);
   const tabId = resolveTabId(c);
   const pepper = getTokenPepper(c.env);
   const ipHash = await hashClientIp(c.req.raw, pepper);
-  const slot = await acquireOrRefreshAdminPageSlot(c.env.DB, {
+  const slot = await backend.acquireOrRefreshAdminSlot({
     sessionId: session.sessionId,
     tabId,
     ipHash,
     expiresAtIso: new Date(session.exp).toISOString(),
+    maxPages: MAX_CONCURRENT_ADMIN_PAGES,
+    idleTtlMs: ADMIN_TAB_IDLE_TTL_MS,
   });
 
   if (!slot.allowed) {
@@ -360,14 +303,17 @@ adminRoutes.use("*", async (c, next) => {
     return c.json({ error: "Admin authentication required.", code: "ADMIN_UNAUTHORIZED" }, 401);
   }
 
+  const backend = getBackend(c.env);
   const tabId = resolveTabId(c);
   const pepper = getTokenPepper(c.env);
   const ipHash = await hashClientIp(c.req.raw, pepper);
-  const slot = await acquireOrRefreshAdminPageSlot(c.env.DB, {
+  const slot = await backend.acquireOrRefreshAdminSlot({
     sessionId: session.sessionId,
     tabId,
     ipHash,
     expiresAtIso: new Date(session.exp).toISOString(),
+    maxPages: MAX_CONCURRENT_ADMIN_PAGES,
+    idleTtlMs: ADMIN_TAB_IDLE_TTL_MS,
   });
   if (!slot.allowed) {
     return c.json(
@@ -385,64 +331,18 @@ adminRoutes.use("*", async (c, next) => {
 });
 
 adminRoutes.get("/overview", async (c) => {
-  const startedAt = Date.now();
+  const backend = getBackend(c.env);
   const nowIso = new Date().toISOString();
   const yesterdayIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-
-  const [
-    capsulesCount,
-    unlockedCount,
-    revokedCount,
-    contributorsCount,
-    memoriesCount,
-    photosCount,
-    mysteryCount,
-    wishesCount,
-    flaggedMem,
-    flaggedMys,
-    flaggedWish,
-    sec24h,
-  ] = await Promise.all([
-    c.env.DB.prepare("SELECT COUNT(*) as c FROM capsules").first<{ c: number }>(),
-    c.env.DB.prepare("SELECT COUNT(*) as c FROM capsules WHERE unlock_at <= ?").bind(nowIso).first<{ c: number }>(),
-    c.env.DB.prepare("SELECT COUNT(*) as c FROM revoked_tokens").first<{ c: number }>(),
-    c.env.DB.prepare("SELECT COUNT(*) as c FROM contributors").first<{ c: number }>(),
-    c.env.DB.prepare("SELECT COUNT(*) as c FROM memory_entries").first<{ c: number }>(),
-    c.env.DB.prepare("SELECT COUNT(*) as c FROM memory_photos").first<{ c: number }>(),
-    c.env.DB.prepare("SELECT COUNT(*) as c FROM mystery_boxes").first<{ c: number }>(),
-    c.env.DB.prepare("SELECT COUNT(*) as c FROM wishes").first<{ c: number }>(),
-    c.env.DB.prepare("SELECT COUNT(*) as c FROM memory_entries WHERE status = 'flagged'").first<{ c: number }>(),
-    c.env.DB.prepare("SELECT COUNT(*) as c FROM mystery_boxes WHERE status = 'flagged'").first<{ c: number }>(),
-    c.env.DB.prepare("SELECT COUNT(*) as c FROM wishes WHERE status = 'flagged'").first<{ c: number }>(),
-    c.env.DB.prepare("SELECT COUNT(*) as c FROM security_logs WHERE created_at >= ?").bind(yesterdayIso).first<{ c: number }>(),
-  ]);
-
-  let r2Ok = false;
-  try {
-    await c.env.MEDIA_BUCKET.list({ limit: 1 });
-    r2Ok = true;
-  } catch {
-    r2Ok = false;
-  }
+  const overview = await backend.getAdminOverview(nowIso, yesterdayIso);
 
   return c.json({
-    totals: {
-      capsules: Number(capsulesCount?.c ?? 0),
-      unlockedCapsules: Number(unlockedCount?.c ?? 0),
-      revokedInvitations: Number(revokedCount?.c ?? 0),
-      contributors: Number(contributorsCount?.c ?? 0),
-      memoryEntries: Number(memoriesCount?.c ?? 0),
-      memoryPhotos: Number(photosCount?.c ?? 0),
-      mysteryBoxes: Number(mysteryCount?.c ?? 0),
-      wishes: Number(wishesCount?.c ?? 0),
-      flaggedContributions:
-        Number(flaggedMem?.c ?? 0) + Number(flaggedMys?.c ?? 0) + Number(flaggedWish?.c ?? 0),
-      securityEvents24h: Number(sec24h?.c ?? 0),
-    },
+    totals: overview.totals,
     health: {
-      dbOk: true,
-      dbLatencyMs: Date.now() - startedAt,
-      r2Ok,
+      dbOk: overview.dbOk,
+      dbLatencyMs: overview.dbLatencyMs,
+      r2Ok: overview.r2Ok,
+      driver: backend.driver,
       serverTimeMs: Date.now(),
       releaseAt: RELEASE_AT_ISO,
     },
@@ -450,48 +350,24 @@ adminRoutes.get("/overview", async (c) => {
 });
 
 adminRoutes.get("/capsules", async (c) => {
+  const backend = getBackend(c.env);
   const { page, pageSize, offset, search } = parsePagination(c);
   const statusFilter = c.req.query("status") ?? "all";
   const lockFilter = c.req.query("lock") ?? "all";
   const nowIso = new Date().toISOString();
 
-  const whereParts: string[] = [];
-  const params: Array<string | number> = [];
-
-  if (search) {
-    whereParts.push("(id LIKE ? OR creator_name LIKE ? OR recipient_name LIKE ?)");
-    const like = `%${search}%`;
-    params.push(like, like, like);
-  }
-  if (statusFilter === "active" || statusFilter === "revoked") {
-    whereParts.push("share_status = ?");
-    params.push(statusFilter);
-  } else if (statusFilter === "hidden") {
-    whereParts.push("is_moderated_hidden = 1");
-  }
-  if (lockFilter === "unlocked") {
-    whereParts.push("unlock_at <= ?");
-    params.push(nowIso);
-  } else if (lockFilter === "locked") {
-    whereParts.push("unlock_at > ?");
-    params.push(nowIso);
-  }
-
-  const whereSql = whereParts.length > 0 ? `WHERE ${whereParts.join(" AND ")}` : "";
-
-  const totalRow = await c.env.DB.prepare(`SELECT COUNT(*) as c FROM capsules ${whereSql}`)
-    .bind(...params)
-    .first<{ c: number }>();
-
-  const rows = await c.env.DB.prepare(
-    `SELECT * FROM capsules ${whereSql} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
-  )
-    .bind(...params, pageSize, offset)
-    .all<CapsuleRow>();
+  const { total, rows } = await backend.listCapsulesAdmin({
+    pageSize,
+    offset,
+    search,
+    statusFilter,
+    lockFilter,
+    nowIso,
+  });
 
   const items = await Promise.all(
-    rows.results.map(async (row) => {
-      const counts = await getContributionCounts(c.env.DB, row.id);
+    rows.map(async (row) => {
+      const counts = await backend.getContributionCounts(row.id);
       return {
         id: row.id,
         capsuleType: row.capsule_type,
@@ -508,24 +384,18 @@ adminRoutes.get("/capsules", async (c) => {
     }),
   );
 
-  return c.json({
-    page,
-    pageSize,
-    total: Number(totalRow?.c ?? 0),
-    items,
-  });
+  return c.json({ page, pageSize, total, items });
 });
 
 adminRoutes.get("/capsules/:id", async (c) => {
+  const backend = getBackend(c.env);
   const id = c.req.param("id");
-  const row = await c.env.DB.prepare("SELECT * FROM capsules WHERE id = ?")
-    .bind(id)
-    .first<CapsuleRow>();
+  const row = await backend.getCapsuleById(id);
   if (!row) {
     return c.json({ error: "Capsule not found.", code: "NOT_FOUND" }, 404);
   }
 
-  const counts = await getContributionCounts(c.env.DB, row.id);
+  const counts = await backend.getContributionCounts(row.id);
   return c.json({
     id: row.id,
     capsuleType: row.capsule_type,
@@ -559,9 +429,8 @@ adminRoutes.patch("/capsules/:id", async (c) => {
     return c.json({ error: "Invalid update fields.", code: "VALIDATION_ERROR" }, 400);
   }
 
-  const existing = await c.env.DB.prepare("SELECT * FROM capsules WHERE id = ?")
-    .bind(id)
-    .first<CapsuleRow>();
+  const backend = getBackend(c.env);
+  const existing = await backend.getCapsuleById(id);
   if (!existing) {
     return c.json({ error: "Capsule not found.", code: "NOT_FOUND" }, 404);
   }
@@ -576,18 +445,17 @@ adminRoutes.patch("/capsules/:id", async (c) => {
   const nextUnlockAt = parsed.data.unlockAt ?? existing.unlock_at;
   const nowIso = new Date().toISOString();
 
-  await c.env.DB.prepare(
-    `UPDATE capsules
-     SET share_status = ?, is_moderated_hidden = ?, unlock_at = ?, updated_at = ?
-     WHERE id = ?`,
-  )
-    .bind(nextShareStatus, nextHidden, nextUnlockAt, nowIso, id)
-    .run();
+  await backend.patchCapsuleAdmin(id, {
+    share_status: nextShareStatus,
+    is_moderated_hidden: nextHidden,
+    unlock_at: nextUnlockAt,
+    updated_at: nowIso,
+  });
 
   const pepper = getTokenPepper(c.env);
   const ipHash = await hashClientIp(c.req.raw, pepper);
   c.executionCtx.waitUntil(
-    writeSecurityLog(c.env.DB, {
+    backend.writeSecurityLog({
       eventType: "admin.capsule_updated",
       actorType: "admin",
       capsuleId: id,
@@ -600,167 +468,19 @@ adminRoutes.patch("/capsules/:id", async (c) => {
 });
 
 adminRoutes.get("/contributors", async (c) => {
+  const backend = getBackend(c.env);
   const { page, pageSize, offset, search } = parsePagination(c);
-  const whereSql = search ? "WHERE c.display_name LIKE ? OR c.capsule_id LIKE ?" : "";
-  const params = search ? [`%${search}%`, `%${search}%`] : [];
-
-  const totalRow = await c.env.DB.prepare(`SELECT COUNT(*) as c FROM contributors c ${whereSql}`)
-    .bind(...params)
-    .first<{ c: number }>();
-
-  const rows = await c.env.DB.prepare(
-    `SELECT c.id, c.capsule_id, c.display_name, c.is_anonymous, c.ip_hash, c.created_at,
-            cap.recipient_name
-     FROM contributors c
-     INNER JOIN capsules cap ON c.capsule_id = cap.id
-     ${whereSql}
-     ORDER BY c.created_at DESC
-     LIMIT ? OFFSET ?`,
-  )
-    .bind(...params, pageSize, offset)
-    .all<{
-      id: string;
-      capsule_id: string;
-      display_name: string;
-      is_anonymous: number;
-      ip_hash: string | null;
-      created_at: string;
-      recipient_name: string;
-    }>();
-
-  return c.json({
-    page,
-    pageSize,
-    total: Number(totalRow?.c ?? 0),
-    items: rows.results.map((r) => ({
-      id: r.id,
-      capsuleId: r.capsule_id,
-      recipientName: r.recipient_name,
-      displayName: r.display_name,
-      isAnonymous: Boolean(r.is_anonymous),
-      ipHash: r.ip_hash,
-      createdAt: r.created_at,
-    })),
-  });
+  const data = await backend.listContributorsAdmin({ pageSize, offset, search });
+  return c.json({ page, pageSize, total: data.total, items: data.items });
 });
 
 adminRoutes.get("/contributions", async (c) => {
+  const backend = getBackend(c.env);
   const { page, pageSize, offset, search } = parsePagination(c);
   const kind = c.req.query("kind") ?? "all";
   const status = c.req.query("status") ?? "all";
-
-  const statusClause =
-    status !== "all"
-      ? `AND status = '${status === "flagged" ? "flagged" : status === "removed" ? "removed" : "visible"}'`
-      : "";
-  const like = search ? `%${search}%` : null;
-
-  if (kind === "memory") {
-    const where = `WHERE 1=1 ${statusClause} ${like ? "AND (c.display_name LIKE ? OR me.capsule_id LIKE ?)" : ""}`;
-    const args = like ? [like, like] : [];
-    const total = await c.env.DB.prepare(
-      `SELECT COUNT(*) as c FROM memory_entries me INNER JOIN contributors c ON me.contributor_id = c.id ${where}`,
-    )
-      .bind(...args)
-      .first<{ c: number }>();
-
-    const rows = await c.env.DB.prepare(
-      `SELECT me.id, me.capsule_id, me.memory_date, me.status, me.created_at,
-              c.display_name, c.is_anonymous,
-              (SELECT COUNT(*) FROM memory_photos mp WHERE mp.memory_entry_id = me.id) as photo_count
-       FROM memory_entries me
-       INNER JOIN contributors c ON me.contributor_id = c.id
-       ${where}
-       ORDER BY me.created_at DESC LIMIT ? OFFSET ?`,
-    )
-      .bind(...args, pageSize, offset)
-      .all();
-
-    return c.json({ page, pageSize, total: Number(total?.c ?? 0), items: rows.results });
-  }
-
-  if (kind === "mystery") {
-    const where = `WHERE 1=1 ${statusClause} ${like ? "AND (c.display_name LIKE ? OR mb.message LIKE ?)" : ""}`;
-    const args = like ? [like, like] : [];
-    const total = await c.env.DB.prepare(
-      `SELECT COUNT(*) as c FROM mystery_boxes mb INNER JOIN contributors c ON mb.contributor_id = c.id ${where}`,
-    )
-      .bind(...args)
-      .first<{ c: number }>();
-
-    const rows = await c.env.DB.prepare(
-      `SELECT mb.id, mb.capsule_id, mb.message, mb.envelope_style, mb.is_opened, mb.status, mb.created_at,
-              c.display_name, mb.is_anonymous
-       FROM mystery_boxes mb
-       INNER JOIN contributors c ON mb.contributor_id = c.id
-       ${where}
-       ORDER BY mb.created_at DESC LIMIT ? OFFSET ?`,
-    )
-      .bind(...args, pageSize, offset)
-      .all();
-
-    return c.json({ page, pageSize, total: Number(total?.c ?? 0), items: rows.results });
-  }
-
-  if (kind === "wish") {
-    const where = `WHERE 1=1 ${statusClause} ${like ? "AND (c.display_name LIKE ? OR w.wish_text LIKE ?)" : ""}`;
-    const args = like ? [like, like] : [];
-    const total = await c.env.DB.prepare(
-      `SELECT COUNT(*) as c FROM wishes w INNER JOIN contributors c ON w.contributor_id = c.id ${where}`,
-    )
-      .bind(...args)
-      .first<{ c: number }>();
-
-    const rows = await c.env.DB.prepare(
-      `SELECT w.id, w.capsule_id, w.wish_text, w.star_tone, w.status, w.created_at,
-              c.display_name, c.is_anonymous
-       FROM wishes w
-       INNER JOIN contributors c ON w.contributor_id = c.id
-       ${where}
-       ORDER BY w.created_at DESC LIMIT ? OFFSET ?`,
-    )
-      .bind(...args, pageSize, offset)
-      .all();
-
-    return c.json({ page, pageSize, total: Number(total?.c ?? 0), items: rows.results });
-  }
-
-  const unionSql = `
-    SELECT id, capsule_id, 'memory' as kind, COALESCE(memory_date, 'Photo memory') as preview, status, created_at
-    FROM memory_entries
-    UNION ALL
-    SELECT id, capsule_id, 'mystery' as kind, substr(message, 1, 90) as preview, status, created_at
-    FROM mystery_boxes
-    UNION ALL
-    SELECT id, capsule_id, 'wish' as kind, substr(wish_text, 1, 90) as preview, status, created_at
-    FROM wishes
-  `;
-
-  const filterParts: string[] = [];
-  const params: string[] = [];
-  if (status !== "all") {
-    filterParts.push("status = ?");
-    params.push(status);
-  }
-  if (like) {
-    filterParts.push("(capsule_id LIKE ? OR preview LIKE ?)");
-    params.push(like, like);
-  }
-  const whereClause = filterParts.length > 0 ? `WHERE ${filterParts.join(" AND ")}` : "";
-
-  const total = await c.env.DB.prepare(
-    `SELECT COUNT(*) as c FROM (${unionSql}) ${whereClause}`,
-  )
-    .bind(...params)
-    .first<{ c: number }>();
-
-  const rows = await c.env.DB.prepare(
-    `SELECT * FROM (${unionSql}) ${whereClause} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
-  )
-    .bind(...params, pageSize, offset)
-    .all();
-
-  return c.json({ page, pageSize, total: Number(total?.c ?? 0), items: rows.results });
+  const data = await backend.listContributionsAdmin({ pageSize, offset, search, kind, status });
+  return c.json({ page, pageSize, total: data.total, items: data.items });
 });
 
 adminRoutes.patch("/contributions/:type/:id", async (c) => {
@@ -778,26 +498,17 @@ adminRoutes.patch("/contributions/:type/:id", async (c) => {
     return c.json({ error: "Invalid moderation status.", code: "VALIDATION_ERROR" }, 400);
   }
 
-  const table =
-    type === "memory"
-      ? "memory_entries"
-      : type === "mystery"
-        ? "mystery_boxes"
-        : type === "wish"
-          ? "wishes"
-          : null;
-  if (!table) {
+  if (type !== "memory" && type !== "mystery" && type !== "wish") {
     return c.json({ error: "Invalid contribution type.", code: "INVALID_TYPE" }, 400);
   }
 
-  await c.env.DB.prepare(`UPDATE ${table} SET status = ? WHERE id = ?`)
-    .bind(parsed.data.status, id)
-    .run();
+  const backend = getBackend(c.env);
+  await backend.updateModerationStatus(type, id, parsed.data.status);
 
   const pepper = getTokenPepper(c.env);
   const ipHash = await hashClientIp(c.req.raw, pepper);
   c.executionCtx.waitUntil(
-    writeSecurityLog(c.env.DB, {
+    backend.writeSecurityLog({
       eventType: "moderation.updated",
       actorType: "admin",
       ipHash,
@@ -809,58 +520,21 @@ adminRoutes.patch("/contributions/:type/:id", async (c) => {
 });
 
 adminRoutes.get("/security-logs", async (c) => {
+  const backend = getBackend(c.env);
   const { page, pageSize, offset, search } = parsePagination(c);
   const eventType = (c.req.query("eventType") ?? "").trim();
-
-  const whereParts: string[] = [];
-  const params: string[] = [];
-  if (eventType && eventType !== "all") {
-    whereParts.push("event_type = ?");
-    params.push(eventType);
-  }
-  if (search) {
-    whereParts.push("(event_type LIKE ? OR capsule_id LIKE ? OR detail_json LIKE ?)");
-    const like = `%${search}%`;
-    params.push(like, like, like);
-  }
-  const whereSql = whereParts.length > 0 ? `WHERE ${whereParts.join(" AND ")}` : "";
-
-  const total = await c.env.DB.prepare(`SELECT COUNT(*) as c FROM security_logs ${whereSql}`)
-    .bind(...params)
-    .first<{ c: number }>();
-
-  const rows = await c.env.DB.prepare(
-    `SELECT * FROM security_logs ${whereSql} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
-  )
-    .bind(...params, pageSize, offset)
-    .all();
-
-  return c.json({ page, pageSize, total: Number(total?.c ?? 0), items: rows.results });
+  const data = await backend.listSecurityLogsAdmin({ pageSize, offset, search, eventType });
+  return c.json({ page, pageSize, total: data.total, items: data.items });
 });
 
 adminRoutes.get("/health", async (c) => {
-  const startedAt = Date.now();
-  let dbOk = false;
-  let r2Ok = false;
-  try {
-    await c.env.DB.prepare("SELECT 1").first();
-    dbOk = true;
-  } catch {
-    dbOk = false;
-  }
-  const dbLatencyMs = Date.now() - startedAt;
-
-  try {
-    await c.env.MEDIA_BUCKET.list({ limit: 1 });
-    r2Ok = true;
-  } catch {
-    r2Ok = false;
-  }
-
+  const backend = getBackend(c.env);
+  const status = await backend.pingHealth();
   return c.json({
-    dbOk,
-    dbLatencyMs,
-    r2Ok,
+    dbOk: status.dbOk,
+    dbLatencyMs: status.dbLatencyMs,
+    r2Ok: status.r2Ok,
+    driver: backend.driver,
     appEnv: c.env.APP_ENV ?? "unknown",
     releaseAt: RELEASE_AT_ISO,
     serverTimeMs: Date.now(),

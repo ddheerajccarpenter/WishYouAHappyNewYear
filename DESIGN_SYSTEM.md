@@ -2,80 +2,59 @@
 
 ## 1. Visual Identity & Aesthetic Principles
 
-- **Concept:** A digital New Year 2027 Time Capsule celebrating memories from 2026, friendship, personal messages, and anticipation.
-- **Palette Philosophy:** Warm ivory archival paper, midnight charcoal obsidian, champagne metallic gold, and restrained brushed silver.
-- **Explicit Exclusions:** No purple/blue gradients, no neon accents, no floating decorative blobs, no excessive glassmorphism cards, no overly rounded pills/corners everywhere, no emojis as interface icons (SVG icons via `lucide-react` only).
+- **Concept:** A digital New Year 2027 Time Capsule preserving 2026 memories, friendship, personal messages, and wishes.
+- **Palette Philosophy:** Warm archival ivory, midnight obsidian charcoal, champagne metallic gold, restrained brushed silver, and translucent Liquid Glass surfaces floating over the warm horizon backdrop.
+- **Anti-Slop Exclusions:** No purple/blue gradients, no neon accents, no floating decorative blobs, no emojis replacing UI icons (Lucide SVG icons only), no dead controls, and no admin/internal telemetry exposed on the public landing screen.
 
 ## 2. Color Tokens
 
 | Token | Hex / Value | Usage |
 |---|---|---|
-| `--bg-obsidian` | `#0B0C10` | Primary deep nocturnal stage canvas |
-| `--bg-charcoal` | `#12141A` | Elevated surface panels and drawers |
-| `--bg-charcoal-soft` | `#181B22` | Interactive hover rows and secondary cards |
-| `--bg-ivory` | `#F4EFE6` | Archival editorial surfaces, invitations, recovery & photo frames |
-| `--bg-ivory-warm` | `#EAE1D3` | Subtle paper borders and inset editorial panels |
-| `--ink-ivory` | `#F5F0E7` | Primary text on midnight charcoal |
-| `--ink-muted` | `#A2A6B1` | Secondary metadata and timestamps on dark surfaces |
-| `--ink-charcoal` | `#15171D` | Primary text on warm ivory editorial paper |
-| `--ink-slate` | `#595D68` | Muted copy on ivory surfaces |
-| `--gold-champagne` | `#C8A25A` | Primary metallic accent, active indicators, capsule trims |
-| `--gold-bright` | `#E0C284` | Highlighted metallic bevels, focus states, primary hover sheen |
-| `--gold-deep` | `#8F6D2E` | Pressed accents, engraved borders |
-| `--silver-restrained` | `#B8BDC7` | Secondary metallic trim, tabular countdown labels |
-| `--silver-muted` | `#7A808E` | Subtle hairline borders and secondary controls |
-| `--status-unlocked` | `#5F9E78` | Unlocked capsule / healthy check status |
-| `--status-warning` | `#C98C42` | Flagged moderation / pending warning |
-| `--status-danger` | `#B85858` | Revoked invitation / destructive action |
+| `--bg-obsidian` | `#090a0e` | Primary nocturnal canvas |
+| `--bg-charcoal` | `#12141a` | Elevated surface panels and drawers |
+| `--bg-charcoal-soft` | `#181b22` | Interactive hover rows and secondary cards |
+| `--bg-ivory` | `#f4efe6` | Archival editorial surfaces and ivory wax previews |
+| `--bg-ivory-warm` | `#eae1d3` | Subtle paper accents |
+| `--ink-ivory` | `#f5f0e7` | Primary text on midnight charcoal |
+| `--ink-muted` | `#b6bac6` | Secondary metadata and subtitles |
+| `--ink-charcoal` | `#15171d` | Ink on gold CTAs and ivory cards |
+| `--gold-champagne` | `#d4ae61` | Primary metallic accent, active indicators, capsule trims |
+| `--gold-bright` | `#ebd096` | Specular metallic highlights and focus rings |
+| `--gold-deep` | `#8f6d2e` | Engraved gold borders |
+| `--silver-restrained` | `#c2c7d1` | Secondary metallic text and controls |
+| `--status-unlocked` | `#5f9e78` | Unlocked capsule / healthy check status |
+| `--status-warning` | `#c98c42` | Moderation warnings |
+| `--status-danger` | `#c66868` | Revoked invitation / destructive action |
 
-## 3. Typography
+## 3. Liquid Glass Surface System
 
-- **Display Serif:** `'Cormorant Garamond', 'Instrument Serif', Georgia, serif`
-  - Used for editorial headings, recipient names, New Year greetings, and engraved plaques.
-  - Restrained scale: Hero `h1` is `clamp(2.15rem, 3.8vw, 3.6rem)` (`line-height: 1.06`, `letter-spacing: -0.02em`), never consuming the entire viewport.
-- **UI Sans:** `'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`
-  - Body text (`1rem` / `16px`, minimum `16px` on form inputs to prevent mobile browser zoom), navigation, labels, forms.
-- **Tabular Monospace:** `'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace`
-  - Countdown digits (`font-variant-numeric: tabular-nums`), recovery codes, UUIDs, frame-rate telemetry, and admin audit logs.
+- **Frosted Cards & Modals (`.lg-surface`, `.lg-header`, `.lg-pill`, `.btn-glass`, `.modal-surface`):**
+  - Translucent directional fill (`--glass-bg`) with specular rim shadows (`--glass-specular`) and edge refraction (`1px solid var(--glass-edge)`).
+  - Vendor-prefixed `-webkit-backdrop-filter` placed **before** standard `backdrop-filter: blur(22px) saturate(190%) contrast(1.06)` so production CSS minification preserves standard `backdrop-filter` across browsers.
+- **3D Showcase Frame (`.lg-showcase`):**
+  - Wraps `<CapsuleViewport>` containers with crisp specular rim highlights **without** `backdrop-filter`, ensuring the underlying WebGL `<canvas>` stays unblurred.
 
-## 4. Spacing, Borders & Shadows
+## 4. Typography
 
-- **Spacing Scale:** `4px` base grid (`0.25rem`, `0.5rem`, `0.75rem`, `1rem`, `1.5rem`, `2rem`, `3rem`, `4rem`).
-- **Border Radius:** Architectural and restrained (`2px` sharp plaques, `4px` inputs/buttons, `8px` primary containers, `9999px` strictly reserved for circular status indicators/close icon buttons).
-- **Border Treatment:** Crisp `1px solid` hairlines (`rgba(200, 162, 90, 0.22)` on dark, `rgba(21, 23, 29, 0.14)` on ivory).
-- **Shadow Treatment:** Minimal, physical elevation (`0 18px 42px -18px rgba(0, 0, 0, 0.55)`); never layered neon glows.
+- **Display Serif (`--font-display`):** `"Dafora", "Cormorant Garamond", Georgia, serif`
+  - Loaded via `@font-face` (`public/fonts/Dafora.otf`, preloaded in `index.html`).
+  - Hero `h1`: `clamp(2.25rem, 3.85vw, 3.55rem)` (`line-height: 1.04`, `font-weight: 400`).
+- **UI Sans (`--font-sans`):** `"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`
+  - Body text (`1rem`), navigation, buttons, and `16px` form inputs on mobile to avoid viewport zoom.
+- **Tabular Monospace (`--font-mono`):** `"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace`
+  - Countdown digits (`font-variant-numeric: tabular-nums`), `NY27-*` recovery keys, and table IDs.
 
-## 5. Motion Timing & Reduced Motion
+## 5. Radii, Spacing & Motion
 
-- **Tokens:**
-  - `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)` (entrances, overlays, press releases)
-  - `--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)` (on-screen layout/view transitions)
-  - `--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)` (sheets and modals)
-  - Button press: `120ms` `var(--ease-out)` (`scale(0.985)`)
-  - Popovers/menus: `180ms` `var(--ease-out)`
-  - Modals/capsule transitions: `260ms–420ms` `var(--ease-drawer)`
-- **Hardware Acceleration:** Animates `transform` and `opacity` only; never `transition: all` and never `scale(0)`.
-- **Reduced Motion (`prefers-reduced-motion: reduce`):** Replaces translational/3D camera sweeps with gentle opacity crossfades, disables continuous decorative loops, and slows/pauses environmental motion.
-- **Pointer Gating:** Hover states gated with `@media (hover: hover) and (pointer: fine)`; mobile/touch uses immediate `:active` feedback and passive golden ripple feedback without a 3D mouse cursor.
+- **Radii:** `--radius-xs: 4px`, `--radius-sm: 10px`, `--radius-md: 18px`, `--radius-lg: 24px`.
+- **Easing:** `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)`, `--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)`, `--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)`.
+- **Hardware-Accelerated Motion:** Animates `transform` and `opacity` only; avoids `transition: all`.
+- **Reduced Motion & Pointer Gating:** `@media (prefers-reduced-motion: reduce)` switches entrances/modals to `fadeOnly`, stops continuous star float, and disables touch ripples; hover transforms gate behind `@media (hover: hover) and (pointer: fine)`.
 
-## 6. Button & Modal Styles
+## 6. 3D Materials (`src/client/three/materials.ts`)
 
-- **Primary Button:** Metallic champagne gold fill (`#C8A25A`), midnight charcoal ink (`#0B0C10`), subtle top edge highlight, `1px` gold border, `4px` radius.
-- **Secondary Button:** Charcoal or translucent architectural frame (`#14171E`), `1px solid rgba(200, 162, 90, 0.32)`, ivory ink (`#F5F0E7`).
-- **Ghost / Quiet Link Button:** Hairline underline or muted ivory/silver ink with hover sheen gated to fine pointers.
-- **Modals / Drawers:** Native `<dialog>` or ARIA-compliant focus-managed surfaces (`role="dialog"`, `aria-modal="true"`, Escape close, backdrop click close, focus restoration).
-
-## 7. 3D Materials & Lighting
-
-- **Gold:** `MeshPhysicalMaterial` (`#D2AA5E`, `metalness: 0.92`, `roughness: 0.22`, `clearcoat: 0.35`, `clearcoatRoughness: 0.18`).
-- **Silver:** `MeshPhysicalMaterial` (`#C6CBD4`, `metalness: 0.9`, `roughness: 0.24`, `clearcoat: 0.25`).
-- **Charcoal:** `MeshStandardMaterial` (`#1D2028`, `metalness: 0.45`, `roughness: 0.55`).
-- **Glass:** `MeshPhysicalMaterial` (`#EDE7DB`, `metalness: 0.05`, `roughness: 0.08`, `transmission: 0.72`, `ior: 1.48`, `thickness: 0.6`).
-- **Ceramic:** `MeshPhysicalMaterial` (`#EFE9DD`, `metalness: 0.04`, `roughness: 0.34`, `clearcoat: 0.45`).
-
-## 8. Responsive Breakpoints
-
-- Mobile: `< 640px` (`100svh` hero, `16px` input font size, safe-area padding, touch ripple feedback, adaptive lower DPR).
-- Tablet: `640px – 1023px` (stacked or compact dual-column workspace).
-- Desktop / Laptop: `1024px – 1439px` (full split compositions, Chain Spear 3D cursor on fine pointers).
-- Large Monitor: `>= 1440px` (framed `max-width: 1360px` container, generous nocturnal depth).
+- **Gold:** `MeshPhysicalMaterial` (`#D4AE61`, `metalness: 0.92`, `roughness: 0.22`, `clearcoat: 0.35`, `clearcoatRoughness: 0.18`).
+- **Silver:** `MeshPhysicalMaterial` (`#C7CCD6`, `metalness: 0.9`, `roughness: 0.24`, `clearcoat: 0.28`, `clearcoatRoughness: 0.2`).
+- **Charcoal:** `MeshPhysicalMaterial` (`#1E222B`, `metalness: 0.45`, `roughness: 0.48`, `clearcoat: 0.15`).
+- **Glass (Single-Pass Optimized):** `MeshPhysicalMaterial` (`#F4EFE3`, `metalness: 0.08`, `roughness: 0.07`, `transparent: true`, `opacity: 0.36`, `clearcoat: 1.0`, `clearcoatRoughness: 0.06`, `envMapIntensity: 1.85`, `depthWrite: false`).
+- **Ceramic:** `MeshPhysicalMaterial` (`#EFE8DA`, `metalness: 0.04`, `roughness: 0.32`, `clearcoat: 0.48`, `clearcoatRoughness: 0.2`).

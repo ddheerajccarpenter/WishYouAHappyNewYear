@@ -6,11 +6,11 @@ export const RELEASE_AT_MS = Date.parse(RELEASE_AT_ISO);
 export const RELEASE_DISPLAY_LABEL = "January 1, 2027 · 12:00 AM IST";
 
 export const COMMON_NEW_YEAR_GREETING = {
-  headline: "Some moments deserve to stay with us.",
+  headline: "Some moments deserve to stay",
   supportingLine:
-    "Keep a piece of 2026. Leave a wish for 2027. Celebrate the people who made the year memorable.",
+    "Seal 2026 photos, notes, and wishes for midnight IST. No account needed.",
   sharedNote:
-    "As 2026 closes and 2027 begins at midnight IST, may every shared memory, unspoken note, and wish sealed here arrive with warmth.",
+    "Unlocks at midnight IST on January 1, 2027.",
 } as const;
 
 export const LIMITS = {

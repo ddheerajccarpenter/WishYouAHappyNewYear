@@ -236,40 +236,47 @@ export class CapsuleStageRig {
   private buildTimeCapsuleGeometry(): void {
     const coreMat = this.materials.primary.gold;
 
-    // Lower vault shell with stepped metallic base ring
-    const lowerShell = new THREE.Mesh(new THREE.CylinderGeometry(0.64, 0.56, 0.96, 56), coreMat);
-    lowerShell.position.y = -0.34;
+    // Lower vault shell with sculpted tapered lathe profile (lighter & smoother geometry)
+    const lowerProfile = [
+      new THREE.Vector2(0.0, -0.92),
+      new THREE.Vector2(0.46, -0.9),
+      new THREE.Vector2(0.56, -0.8),
+      new THREE.Vector2(0.61, -0.45),
+      new THREE.Vector2(0.64, 0.12),
+    ];
+    const lowerShell = new THREE.Mesh(new THREE.LatheGeometry(lowerProfile, 36), coreMat);
     this.bodyMaterialTargets.push(lowerShell);
 
     const baseCollar = new THREE.Mesh(
-      new THREE.TorusGeometry(0.58, 0.036, 16, 64),
+      new THREE.TorusGeometry(0.57, 0.028, 12, 44),
       this.materials.trimSilver,
     );
     baseCollar.rotation.x = Math.PI / 2;
-    baseCollar.position.y = -0.82;
+    baseCollar.position.y = -0.8;
 
     const bottomCap = new THREE.Mesh(
-      new THREE.SphereGeometry(0.56, 44, 20, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
+      new THREE.TorusGeometry(0.61, 0.018, 10, 44),
       this.materials.trimGold,
     );
-    bottomCap.position.y = -0.82;
+    bottomCap.rotation.x = Math.PI / 2;
+    bottomCap.position.y = -0.45;
 
-    // Recessed glass viewing chamber around the capsule equator
+    // Recessed single-pass clearcoat viewing chamber around the capsule equator
     const glassChamber = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.61, 0.61, 0.34, 48),
+      new THREE.CylinderGeometry(0.6, 0.6, 0.34, 36),
       this.materials.primary.glass,
     );
     glassChamber.position.y = 0.28;
 
     const lowerWaistRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.67, 0.038, 20, 64),
+      new THREE.TorusGeometry(0.66, 0.032, 14, 48),
       this.materials.trimGold,
     );
     lowerWaistRing.rotation.x = Math.PI / 2;
     lowerWaistRing.position.y = 0.12;
 
     const upperWaistRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.67, 0.038, 20, 64),
+      new THREE.TorusGeometry(0.66, 0.032, 14, 48),
       this.materials.trimGold,
     );
     upperWaistRing.rotation.x = Math.PI / 2;
@@ -284,7 +291,7 @@ export class CapsuleStageRig {
 
     // Dual astrolabe orbital rings for depth & sculptural motion
     const outerMeridian = new THREE.Mesh(
-      new THREE.TorusGeometry(0.98, 0.022, 16, 72),
+      new THREE.TorusGeometry(0.98, 0.018, 12, 48),
       this.materials.trimSilver,
     );
     outerMeridian.rotation.y = Math.PI / 5;
@@ -292,36 +299,36 @@ export class CapsuleStageRig {
     this.orreryRings.push(outerMeridian);
 
     const innerMeridian = new THREE.Mesh(
-      new THREE.TorusGeometry(0.86, 0.016, 14, 64),
+      new THREE.TorusGeometry(0.86, 0.014, 10, 44),
       this.materials.trimGold,
     );
     innerMeridian.rotation.set(0.45, -Math.PI / 4, 0.25);
     innerMeridian.position.y = 0.16;
     this.orreryRings.push(innerMeridian);
 
-    // Removable/opening hinged crown lid
-    const upperBody = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.64, 0.42, 56), coreMat);
-    upperBody.position.y = 0.66;
-    this.bodyMaterialTargets.push(upperBody);
-
-    const domeCrown = new THREE.Mesh(
-      new THREE.SphereGeometry(0.55, 44, 24, 0, Math.PI * 2, 0, Math.PI / 2),
-      coreMat,
-    );
-    domeCrown.position.y = 0.87;
+    // Removable/opening sculpted dome lid via LatheGeometry
+    const lidProfile = [
+      new THREE.Vector2(0.64, 0.45),
+      new THREE.Vector2(0.58, 0.78),
+      new THREE.Vector2(0.52, 1.04),
+      new THREE.Vector2(0.36, 1.28),
+      new THREE.Vector2(0.14, 1.38),
+      new THREE.Vector2(0.0, 1.4),
+    ];
+    const domeCrown = new THREE.Mesh(new THREE.LatheGeometry(lidProfile, 36), coreMat);
     this.bodyMaterialTargets.push(domeCrown);
 
     const crownCollar = new THREE.Mesh(
-      new THREE.TorusGeometry(0.32, 0.02, 12, 48),
+      new THREE.TorusGeometry(0.35, 0.018, 10, 36),
       this.materials.trimGold,
     );
     crownCollar.rotation.x = Math.PI / 2;
-    crownCollar.position.y = 1.33;
+    crownCollar.position.y = 1.28;
 
-    const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), this.materials.trimGold);
-    finial.position.y = 1.5;
+    const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.1, 0), this.materials.trimGold);
+    finial.position.y = 1.49;
 
-    this.timeCapsuleLid.add(upperBody, domeCrown, crownCollar, finial);
+    this.timeCapsuleLid.add(domeCrown, crownCollar, finial);
     this.timeCapsuleGroup.add(
       lowerShell,
       baseCollar,

@@ -113,18 +113,16 @@ export function CreateCapsulePage() {
 
     return (
       <section className="page-container narrow-container">
-        <div className="vault-confirmation-card">
+        <div className="vault-confirmation-card lg-surface">
           <div className="confirmation-badge">
             <Check size={22} strokeWidth={2} />
           </div>
-          <p className="eyebrow-tag">Capsule Confirmed by Server</p>
           <h1 className="section-title">
-            {created.capsule.recipientName}&apos;s 2027 Time Capsule is Sealed
+            {created.capsule.recipientName}&apos;s 2027 Capsule is Sealed
           </h1>
           <p className="muted-copy">
-            UUID <code>{created.capsule.id}</code> is locked until{" "}
-            <strong>{RELEASE_DISPLAY_LABEL}</strong>. Share only the public invitation link with
-            friends; keep the recovery credential strictly private.
+            Unlocks <strong>{RELEASE_DISPLAY_LABEL}</strong>. Share the link with friends; save the
+            private recovery key safely.
           </p>
 
           <div className="credential-vault-grid">
@@ -219,8 +217,7 @@ export function CreateCapsulePage() {
     <section className="page-container">
       <div className="create-header">
         <div>
-          <p className="eyebrow-tag">Guided Creation</p>
-          <h1 className="section-title">Craft Your 2027 Time Capsule</h1>
+          <h1 className="section-title">Create Time Capsule</h1>
         </div>
         <ol className="step-rail" aria-label="Creation steps">
           {STEPS.map((label, idx) => (
@@ -236,7 +233,7 @@ export function CreateCapsulePage() {
       </div>
 
       <div className="create-workspace">
-        <div className="create-form-panel">
+        <div className="create-form-panel lg-surface">
           {step === 0 && (
             <div className="field-stack">
               <h2>Who is this Time Capsule for?</h2>
@@ -418,9 +415,8 @@ export function CreateCapsulePage() {
         </div>
 
         <aside className="create-preview-panel">
-          <div className="preview-stage-card">
+          <div className="preview-stage-card lg-showcase">
             <div className="preview-stage-head">
-              <span className="eyebrow-tag">Live 3D Preview</span>
               <strong>{effectiveRecipient}</strong>
             </div>
             <CapsuleViewport

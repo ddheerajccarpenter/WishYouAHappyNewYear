@@ -21,6 +21,7 @@ export default defineConfig({
       miniflare: {
         bindings: {
           APP_ENV: "development",
+          DISABLE_SUPABASE: "true",
           TOKEN_PEPPER: "test-pepper-value",
           ADMIN_EMAIL: "dheeraj@carpenter.com",
           ADMIN_PASSCODE: "dheerajcarpenter@c",

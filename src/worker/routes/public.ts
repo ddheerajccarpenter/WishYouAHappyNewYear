@@ -11,11 +11,13 @@ import {
   WishInputSchema,
 } from "../../shared/contracts";
 import {
+  getTokenPepper,
   issueOwnerCookie,
   readAdminSession,
   readOwnerSession,
   type AppEnv,
 } from "../lib/auth";
+import { getBackend, type CapsuleRow, type PreparedPhotoInsert } from "../lib/backend";
 import {
   detectImageMimeFromBytes,
   extensionForMime,
@@ -26,34 +28,22 @@ import {
   sha256Hex,
   timingSafeEqualStrings,
 } from "../lib/crypto";
-import {
-  fetchUnlockedCollection,
-  getContributionCounts,
-  isCapsuleUnlocked,
-  toPublicCapsuleSummary,
-  writeSecurityLog,
-  type CapsuleRow,
-} from "../lib/db";
-import { getTokenPepper } from "../lib/auth";
+import { isCapsuleUnlocked, toPublicCapsuleSummary } from "../lib/db";
 
 export const publicRoutes = new Hono<AppEnv>();
 
 async function resolveActiveInvitation(
-  c: { env: Cloudflare.Env },
+  env: Cloudflare.Env,
   shareToken: string,
 ): Promise<
   | { ok: true; capsule: CapsuleRow }
   | { ok: false; status: 404 | 410; code: string; error: string }
 > {
-  const capsule = await c.env.DB.prepare("SELECT * FROM capsules WHERE share_token = ?")
-    .bind(shareToken)
-    .first<CapsuleRow>();
+  const backend = getBackend(env);
+  const capsule = await backend.getCapsuleByShareToken(shareToken);
 
   if (!capsule) {
-    const revoked = await c.env.DB.prepare("SELECT token FROM revoked_tokens WHERE token = ?")
-      .bind(shareToken)
-      .first<{ token: string }>();
-    if (revoked) {
+    if (await backend.isTokenRevoked(shareToken)) {
       return {
         ok: false,
         status: 410,
@@ -91,35 +81,20 @@ async function resolveActiveInvitation(
 }
 
 publicRoutes.get("/health", async (c) => {
-  const startedAt = Date.now();
-  let dbOk = false;
-  let r2Ok = false;
-
-  try {
-    await c.env.DB.prepare("SELECT 1 as ok").first();
-    dbOk = true;
-  } catch (err) {
-    console.error(JSON.stringify({ message: "healthcheck db failed", error: String(err) }));
-  }
-
-  try {
-    await c.env.MEDIA_BUCKET.list({ limit: 1 });
-    r2Ok = true;
-  } catch (err) {
-    console.error(JSON.stringify({ message: "healthcheck r2 failed", error: String(err) }));
-  }
-
+  const backend = getBackend(c.env);
+  const status = await backend.pingHealth();
   return c.json(
     {
-      ok: dbOk && r2Ok,
-      dbOk,
-      r2Ok,
-      dbLatencyMs: Date.now() - startedAt,
+      ok: status.dbOk && status.r2Ok,
+      driver: backend.driver,
+      dbOk: status.dbOk,
+      r2Ok: status.r2Ok,
+      dbLatencyMs: status.dbLatencyMs,
       releaseAt: RELEASE_AT_ISO,
       releaseAtMs: RELEASE_AT_MS,
       serverTimeMs: Date.now(),
     },
-    dbOk ? 200 : 503,
+    status.dbOk ? 200 : 503,
   );
 });
 
@@ -167,6 +142,7 @@ publicRoutes.post("/capsules", async (c) => {
     );
   }
 
+  const backend = getBackend(c.env);
   const id = crypto.randomUUID();
   const shareToken = generateShareToken(18);
   const ownerRecoveryCode = generateRecoveryCode();
@@ -194,33 +170,10 @@ publicRoutes.post("/capsules", async (c) => {
     updated_at: nowIso,
   };
 
-  await c.env.DB.prepare(
-    `INSERT INTO capsules (
-      id, capsule_type, creator_name, recipient_name, greeting_message,
-      share_token, share_status, owner_secret_hash, owner_secret_hint,
-      customization_json, unlock_at, is_moderated_hidden, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  )
-    .bind(
-      row.id,
-      row.capsule_type,
-      row.creator_name,
-      row.recipient_name,
-      row.greeting_message,
-      row.share_token,
-      row.share_status,
-      row.owner_secret_hash,
-      row.owner_secret_hint,
-      row.customization_json,
-      row.unlock_at,
-      row.is_moderated_hidden,
-      row.created_at,
-      row.updated_at,
-    )
-    .run();
+  await backend.insertCapsule(row);
 
   c.executionCtx.waitUntil(
-    writeSecurityLog(c.env.DB, {
+    backend.writeSecurityLog({
       eventType: "capsule.created",
       actorType: "owner",
       capsuleId: row.id,
@@ -251,12 +204,13 @@ publicRoutes.post("/capsules", async (c) => {
 
 publicRoutes.get("/invitations/:shareToken", async (c) => {
   const shareToken = c.req.param("shareToken");
-  const resolution = await resolveActiveInvitation(c, shareToken);
+  const resolution = await resolveActiveInvitation(c.env, shareToken);
   if (!resolution.ok) {
     return c.json({ error: resolution.error, code: resolution.code }, resolution.status);
   }
 
-  const counts = await getContributionCounts(c.env.DB, resolution.capsule.id);
+  const backend = getBackend(c.env);
+  const counts = await backend.getContributionCounts(resolution.capsule.id);
   return c.json({
     capsule: toPublicCapsuleSummary(resolution.capsule, counts),
     greeting: COMMON_NEW_YEAR_GREETING,
@@ -265,7 +219,7 @@ publicRoutes.get("/invitations/:shareToken", async (c) => {
 
 publicRoutes.get("/invitations/:shareToken/collection", async (c) => {
   const shareToken = c.req.param("shareToken");
-  const resolution = await resolveActiveInvitation(c, shareToken);
+  const resolution = await resolveActiveInvitation(c.env, shareToken);
   if (!resolution.ok) {
     return c.json({ error: resolution.error, code: resolution.code }, resolution.status);
   }
@@ -283,18 +237,14 @@ publicRoutes.get("/invitations/:shareToken/collection", async (c) => {
     );
   }
 
-  const collection = await fetchUnlockedCollection(
-    c.env.DB,
-    resolution.capsule,
-    nowMs,
-    shareToken,
-  );
+  const backend = getBackend(c.env);
+  const collection = await backend.fetchUnlockedCollection(resolution.capsule, nowMs, shareToken);
   return c.json(collection);
 });
 
 publicRoutes.post("/invitations/:shareToken/memories", async (c) => {
   const shareToken = c.req.param("shareToken");
-  const resolution = await resolveActiveInvitation(c, shareToken);
+  const resolution = await resolveActiveInvitation(c.env, shareToken);
   if (!resolution.ok) {
     return c.json({ error: resolution.error, code: resolution.code }, resolution.status);
   }
@@ -308,9 +258,7 @@ publicRoutes.post("/invitations/:shareToken/memories", async (c) => {
 
   const isAnonymous = String(formData.get("isAnonymous") ?? "false") === "true";
   const rawDisplayName = String(formData.get("displayName") ?? "").trim();
-  const displayName = isAnonymous
-    ? rawDisplayName || "A Friend"
-    : rawDisplayName;
+  const displayName = isAnonymous ? rawDisplayName || "A Friend" : rawDisplayName;
 
   if (!isAnonymous && displayName.length === 0) {
     return c.json(
@@ -337,23 +285,17 @@ publicRoutes.post("/invitations/:shareToken/memories", async (c) => {
   }
 
   const rawCaptions = formData.getAll("captions").map((v) => String(v ?? "").trim());
+  const backend = getBackend(c.env);
   const pepper = getTokenPepper(c.env);
   const ipHash = await hashClientIp(c.req.raw, pepper);
 
-  const preparedPhotos: Array<{
-    id: string;
-    r2Key: string;
-    mimeType: "image/jpeg" | "image/png" | "image/webp";
-    bytes: Uint8Array;
-    caption: string;
-    sortOrder: number;
-  }> = [];
+  const preparedPhotos: PreparedPhotoInsert[] = [];
 
   for (let i = 0; i < rawFiles.length; i += 1) {
     const file = rawFiles[i];
     if (file.size <= 0 || file.size > LIMITS.MAX_PHOTO_SIZE_BYTES) {
       c.executionCtx.waitUntil(
-        writeSecurityLog(c.env.DB, {
+        backend.writeSecurityLog({
           eventType: "upload.rejected",
           actorType: "visitor",
           capsuleId: resolution.capsule.id,
@@ -361,10 +303,7 @@ publicRoutes.post("/invitations/:shareToken/memories", async (c) => {
           detail: { reason: "size_exceeded", size: file.size },
         }),
       );
-      return c.json(
-        { error: "Each image must be 8 MB or smaller.", code: "FILE_TOO_LARGE" },
-        400,
-      );
+      return c.json({ error: "Each image must be 8 MB or smaller.", code: "FILE_TOO_LARGE" }, 400);
     }
 
     const buffer = await file.arrayBuffer();
@@ -372,7 +311,7 @@ publicRoutes.post("/invitations/:shareToken/memories", async (c) => {
     const detectedMime = detectImageMimeFromBytes(bytes);
     if (!detectedMime) {
       c.executionCtx.waitUntil(
-        writeSecurityLog(c.env.DB, {
+        backend.writeSecurityLog({
           eventType: "upload.rejected",
           actorType: "visitor",
           capsuleId: resolution.capsule.id,
@@ -391,11 +330,11 @@ publicRoutes.post("/invitations/:shareToken/memories", async (c) => {
     const caption = (rawCaptions[i] ?? "").slice(0, LIMITS.MAX_CAPTION_CHARS);
     preparedPhotos.push({
       id: photoId,
-      r2Key: `capsules/${resolution.capsule.id}/memories/${photoId}.${ext}`,
-      mimeType: detectedMime,
+      r2_key: `capsules/${resolution.capsule.id}/memories/${photoId}.${ext}`,
+      mime_type: detectedMime,
       bytes,
       caption,
-      sortOrder: i,
+      sort_order: i,
     });
   }
 
@@ -404,69 +343,32 @@ publicRoutes.post("/invitations/:shareToken/memories", async (c) => {
   const nowIso = new Date().toISOString();
   const uaSummary = (c.req.header("User-Agent") ?? "").slice(0, 120);
 
-  const uploadedKeys: string[] = [];
   try {
-    for (const photo of preparedPhotos) {
-      await c.env.MEDIA_BUCKET.put(photo.r2Key, photo.bytes, {
-        httpMetadata: {
-          contentType: photo.mimeType,
-        },
-        customMetadata: {
-          capsuleId: resolution.capsule.id,
-          memoryEntryId: entryId,
-        },
-      });
-      uploadedKeys.push(photo.r2Key);
-    }
-
-    const statements: D1PreparedStatement[] = [
-      c.env.DB.prepare(
-        `INSERT INTO contributors (id, capsule_id, display_name, is_anonymous, ip_hash, user_agent_summary, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      ).bind(
-        contributorId,
-        resolution.capsule.id,
-        displayName || "A Friend",
-        isAnonymous ? 1 : 0,
-        ipHash,
-        uaSummary,
-        nowIso,
-      ),
-      c.env.DB.prepare(
-        `INSERT INTO memory_entries (id, capsule_id, contributor_id, memory_date, status, created_at)
-         VALUES (?, ?, ?, ?, 'visible', ?)`,
-      ).bind(entryId, resolution.capsule.id, contributorId, memoryDate, nowIso),
-    ];
-
-    for (const photo of preparedPhotos) {
-      statements.push(
-        c.env.DB.prepare(
-          `INSERT INTO memory_photos (id, memory_entry_id, capsule_id, r2_key, mime_type, file_size, caption, sort_order, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        ).bind(
-          photo.id,
-          entryId,
-          resolution.capsule.id,
-          photo.r2Key,
-          photo.mimeType,
-          photo.bytes.byteLength,
-          photo.caption,
-          photo.sortOrder,
-          nowIso,
-        ),
-      );
-    }
-
-    await c.env.DB.batch(statements);
+    await backend.insertMemorySubmission({
+      contributor: {
+        id: contributorId,
+        capsule_id: resolution.capsule.id,
+        display_name: displayName || "A Friend",
+        is_anonymous: isAnonymous ? 1 : 0,
+        ip_hash: ipHash,
+        user_agent_summary: uaSummary,
+        created_at: nowIso,
+      },
+      entry: {
+        id: entryId,
+        capsule_id: resolution.capsule.id,
+        contributor_id: contributorId,
+        memory_date: memoryDate,
+        created_at: nowIso,
+      },
+      photos: preparedPhotos,
+    });
   } catch (error) {
-    if (uploadedKeys.length > 0) {
-      await Promise.allSettled(uploadedKeys.map((k) => c.env.MEDIA_BUCKET.delete(k)));
-    }
     console.error(JSON.stringify({ message: "memory upload failed", error: String(error) }));
     return c.json({ error: "Could not save memory right now.", code: "UPLOAD_FAILED" }, 500);
   }
 
-  const counts = await getContributionCounts(c.env.DB, resolution.capsule.id);
+  const counts = await backend.getContributionCounts(resolution.capsule.id);
   return c.json(
     {
       entryId,
@@ -479,7 +381,7 @@ publicRoutes.post("/invitations/:shareToken/memories", async (c) => {
 
 publicRoutes.post("/invitations/:shareToken/mystery-boxes", async (c) => {
   const shareToken = c.req.param("shareToken");
-  const resolution = await resolveActiveInvitation(c, shareToken);
+  const resolution = await resolveActiveInvitation(c.env, shareToken);
   if (!resolution.ok) {
     return c.json({ error: resolution.error, code: resolution.code }, resolution.status);
   }
@@ -508,6 +410,7 @@ publicRoutes.post("/invitations/:shareToken/mystery-boxes", async (c) => {
     );
   }
 
+  const backend = getBackend(c.env);
   const contributorId = crypto.randomUUID();
   const boxId = crypto.randomUUID();
   const nowIso = new Date().toISOString();
@@ -515,55 +418,41 @@ publicRoutes.post("/invitations/:shareToken/mystery-boxes", async (c) => {
   const ipHash = await hashClientIp(c.req.raw, pepper);
   const uaSummary = (c.req.header("User-Agent") ?? "").slice(0, 120);
 
-  const duplicateBox = await c.env.DB.prepare(
-    `SELECT mb.id FROM mystery_boxes mb
-     INNER JOIN contributors c ON mb.contributor_id = c.id
-     WHERE mb.capsule_id = ? AND c.ip_hash = ? AND lower(trim(mb.message)) = lower(trim(?)) AND mb.status = 'visible'`,
-  )
-    .bind(resolution.capsule.id, ipHash, message)
-    .first<{ id: string }>();
-
-  if (duplicateBox) {
+  if (await backend.findDuplicateMysteryBox(resolution.capsule.id, ipHash, message)) {
     return c.json(
       { error: "This exact mystery note was already sealed inside this capsule.", code: "DUPLICATE_SUBMISSION" },
       409,
     );
   }
 
-  await c.env.DB.batch([
-    c.env.DB.prepare(
-      `INSERT INTO contributors (id, capsule_id, display_name, is_anonymous, ip_hash, user_agent_summary, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(
-      contributorId,
-      resolution.capsule.id,
-      resolvedName || "Anonymous",
-      isAnonymous ? 1 : 0,
-      ipHash,
-      uaSummary,
-      nowIso,
-    ),
-    c.env.DB.prepare(
-      `INSERT INTO mystery_boxes (id, capsule_id, contributor_id, message, is_anonymous, envelope_style, is_opened, status, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, 0, 'visible', ?)`,
-    ).bind(
-      boxId,
-      resolution.capsule.id,
-      contributorId,
+  await backend.insertMysterySubmission({
+    contributor: {
+      id: contributorId,
+      capsule_id: resolution.capsule.id,
+      display_name: resolvedName || "Anonymous",
+      is_anonymous: isAnonymous ? 1 : 0,
+      ip_hash: ipHash,
+      user_agent_summary: uaSummary,
+      created_at: nowIso,
+    },
+    box: {
+      id: boxId,
+      capsule_id: resolution.capsule.id,
+      contributor_id: contributorId,
       message,
-      isAnonymous ? 1 : 0,
-      envelopeStyle,
-      nowIso,
-    ),
-  ]);
+      is_anonymous: isAnonymous ? 1 : 0,
+      envelope_style: envelopeStyle,
+      created_at: nowIso,
+    },
+  });
 
-  const counts = await getContributionCounts(c.env.DB, resolution.capsule.id);
+  const counts = await backend.getContributionCounts(resolution.capsule.id);
   return c.json({ id: boxId, counts }, 201);
 });
 
 publicRoutes.post("/invitations/:shareToken/wishes", async (c) => {
   const shareToken = c.req.param("shareToken");
-  const resolution = await resolveActiveInvitation(c, shareToken);
+  const resolution = await resolveActiveInvitation(c.env, shareToken);
   if (!resolution.ok) {
     return c.json({ error: resolution.error, code: resolution.code }, resolution.status);
   }
@@ -592,6 +481,7 @@ publicRoutes.post("/invitations/:shareToken/wishes", async (c) => {
     );
   }
 
+  const backend = getBackend(c.env);
   const contributorId = crypto.randomUUID();
   const wishId = crypto.randomUUID();
   const nowIso = new Date().toISOString();
@@ -599,66 +489,41 @@ publicRoutes.post("/invitations/:shareToken/wishes", async (c) => {
   const ipHash = await hashClientIp(c.req.raw, pepper);
   const uaSummary = (c.req.header("User-Agent") ?? "").slice(0, 120);
 
-  const duplicateWish = await c.env.DB.prepare(
-    `SELECT w.id FROM wishes w
-     INNER JOIN contributors c ON w.contributor_id = c.id
-     WHERE w.capsule_id = ? AND c.ip_hash = ? AND lower(trim(w.wish_text)) = lower(trim(?)) AND w.status = 'visible'`,
-  )
-    .bind(resolution.capsule.id, ipHash, wishText)
-    .first<{ id: string }>();
-
-  if (duplicateWish) {
+  if (await backend.findDuplicateWish(resolution.capsule.id, ipHash, wishText)) {
     return c.json(
       { error: "You have already placed this wish into the 2027 Wish Jar.", code: "DUPLICATE_SUBMISSION" },
       409,
     );
   }
 
-  await c.env.DB.batch([
-    c.env.DB.prepare(
-      `INSERT INTO contributors (id, capsule_id, display_name, is_anonymous, ip_hash, user_agent_summary, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(
-      contributorId,
-      resolution.capsule.id,
-      resolvedName || "A Friend",
-      isAnonymous ? 1 : 0,
-      ipHash,
-      uaSummary,
-      nowIso,
-    ),
-    c.env.DB.prepare(
-      `INSERT INTO wishes (id, capsule_id, contributor_id, wish_text, star_tone, status, created_at)
-       VALUES (?, ?, ?, ?, ?, 'visible', ?)`,
-    ).bind(wishId, resolution.capsule.id, contributorId, wishText, starTone, nowIso),
-  ]);
+  await backend.insertWishSubmission({
+    contributor: {
+      id: contributorId,
+      capsule_id: resolution.capsule.id,
+      display_name: resolvedName || "A Friend",
+      is_anonymous: isAnonymous ? 1 : 0,
+      ip_hash: ipHash,
+      user_agent_summary: uaSummary,
+      created_at: nowIso,
+    },
+    wish: {
+      id: wishId,
+      capsule_id: resolution.capsule.id,
+      contributor_id: contributorId,
+      wish_text: wishText,
+      star_tone: starTone,
+      created_at: nowIso,
+    },
+  });
 
-  const counts = await getContributionCounts(c.env.DB, resolution.capsule.id);
+  const counts = await backend.getContributionCounts(resolution.capsule.id);
   return c.json({ id: wishId, counts }, 201);
 });
 
 publicRoutes.get("/media/:photoId", async (c) => {
   const photoId = c.req.param("photoId");
-  const photoRow = await c.env.DB.prepare(
-    `SELECT mp.id, mp.r2_key, mp.mime_type, mp.capsule_id, me.status as entry_status,
-            cap.unlock_at, cap.share_token, cap.share_status, cap.is_moderated_hidden
-     FROM memory_photos mp
-     INNER JOIN memory_entries me ON mp.memory_entry_id = me.id
-     INNER JOIN capsules cap ON mp.capsule_id = cap.id
-     WHERE mp.id = ?`,
-  )
-    .bind(photoId)
-    .first<{
-      id: string;
-      r2_key: string;
-      mime_type: string;
-      capsule_id: string;
-      entry_status: string;
-      unlock_at: string;
-      share_token: string;
-      share_status: string;
-      is_moderated_hidden: number;
-    }>();
+  const backend = getBackend(c.env);
+  const photoRow = await backend.getMediaWithCapsule(photoId);
 
   if (!photoRow || photoRow.entry_status !== "visible" || photoRow.is_moderated_hidden === 1) {
     return c.json({ error: "Photograph not found.", code: "MEDIA_NOT_FOUND" }, 404);
@@ -681,7 +546,7 @@ publicRoutes.get("/media/:photoId", async (c) => {
     return c.json({ error: "Memories stay sealed until release.", code: "CAPSULE_LOCKED" }, 403);
   }
 
-  const object = await c.env.MEDIA_BUCKET.get(photoRow.r2_key);
+  const object = await backend.getMediaStream(photoRow.r2_key);
   if (!object || !object.body) {
     return c.json({ error: "Stored image file could not be retrieved.", code: "MEDIA_MISSING" }, 404);
   }

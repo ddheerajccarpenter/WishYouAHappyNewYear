@@ -15,22 +15,7 @@ import type {
   UnlockedWishEntry,
 } from "../../shared/contracts";
 
-export interface CapsuleRow {
-  id: string;
-  capsule_type: "self" | "gift";
-  creator_name: string;
-  recipient_name: string;
-  greeting_message: string;
-  share_token: string;
-  share_status: "active" | "revoked";
-  owner_secret_hash: string;
-  owner_secret_hint: string;
-  customization_json: string;
-  unlock_at: string;
-  is_moderated_hidden: number;
-  created_at: string;
-  updated_at: string;
-}
+import type { CapsuleRow } from "./backend";
 
 export function isCapsuleUnlocked(unlockAtIso: string, nowMs = Date.now()): boolean {
   const parsed = Date.parse(unlockAtIso);
