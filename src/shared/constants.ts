@@ -8,7 +8,7 @@ export const RELEASE_DISPLAY_LABEL = "January 1, 2027 · 12:00 AM IST";
 export const COMMON_NEW_YEAR_GREETING = {
   headline: "Some moments deserve to stay",
   supportingLine:
-    "Seal 2026 photos, notes, and wishes for midnight IST. No account needed.",
+    "Seal two 2026 photos, a private note, and one wish until midnight.",
   sharedNote:
     "Unlocks at midnight IST on January 1, 2027.",
 } as const;

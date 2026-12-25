@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const BASE_OPTIONS = ["time_capsule", "sculpture_2027", "celestial_orrery"] as const;
-export const MATERIAL_OPTIONS = ["gold", "silver", "charcoal", "glass", "ceramic"] as const;
+export const MATERIAL_OPTIONS = ["pine", "ceramic", "gold", "silver", "charcoal", "glass"] as const;
 export const LIGHTING_OPTIONS = ["warm", "colorful", "ambient", "none"] as const;
 export const DECORATION_OPTIONS = [
   "stars",
@@ -62,26 +62,26 @@ export type CapsuleCustomization = z.infer<typeof CustomizationSchema>;
 
 export const DEFAULT_CUSTOMIZATION: CapsuleCustomization = {
   base: "time_capsule",
-  material: "gold",
+  material: "charcoal",
   lighting: "warm",
-  decorations: ["stars", "ribbons"],
-  posters: ["happy_new_year", "year_2027"],
+  decorations: [],
+  posters: [],
   customPosterText: "Together into 2027",
   plaques: {
-    showRecipientName: true,
+    showRecipientName: false,
     quote: "Keep the light of 2026 close.",
     personalMessage: "For every memory that carried us here.",
     yearInscription: "2026 -> 2027",
   },
   memoryPresentation: "editorial",
   environment: {
-    backdrop: "fire_in_the_sky",
-    lightIntensity: 1.15,
+    backdrop: "midnight_observatory",
+    lightIntensity: 1.0,
     platform: "obsidian_plinth",
-    particleDensity: "balanced",
+    particleDensity: "off",
   },
   effects: {
-    sparkles: true,
+    sparkles: false,
     confetti: false,
     celebrationLoop: true,
     subtleIllumination: true,
@@ -90,16 +90,17 @@ export const DEFAULT_CUSTOMIZATION: CapsuleCustomization = {
 
 export const CUSTOMIZATION_LABELS = {
   base: {
-    time_capsule: "Time Capsule",
-    sculpture_2027: "2027 Sculpture",
-    celestial_orrery: "Celestial Orrery",
+    time_capsule: "Precision Chronometer",
+    sculpture_2027: "2027 Monolith",
+    celestial_orrery: "Horological Orrery",
   },
   material: {
-    gold: "Champagne Gold",
-    silver: "Brushed Silver",
-    charcoal: "Midnight Charcoal",
-    glass: "Smoked Glass",
-    ceramic: "Warm Ivory Ceramic",
+    charcoal: "Anodized Graphite",
+    silver: "Raw Titanium",
+    gold: "Brushed Brass",
+    pine: "Deep Pine Alloy",
+    ceramic: "Bone Ceramic",
+    glass: "Optical Glass",
   },
   lighting: {
     warm: "Warm Lantern",

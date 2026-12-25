@@ -64,7 +64,7 @@ const NAV_ITEMS: Array<{ id: AdminSection; label: string; icon: typeof LayoutDas
 ];
 
 export function AdminPage() {
-  const { metrics, fireAsset, spearAsset } = useThreeStage();
+  const { metrics } = useThreeStage();
 
   const [checking, setChecking] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
@@ -810,16 +810,14 @@ export function AdminPage() {
               <strong>{healthData.r2Ok ? "Connected" : "Unreachable"}</strong>
             </div>
             <div className="telemetry-cell">
-              <span>3D Renderer</span>
+              <span>3D Studio Renderer</span>
               <strong className="mono-num">
                 {metrics.webglSupported ? `${metrics.fps} FPS (${metrics.avgFrameMs} ms)` : "Static Fallback"}
               </strong>
             </div>
             <div className="telemetry-cell">
-              <span>Sketchfab Models</span>
-              <strong>
-                Fire: {fireAsset.status} / Spear: {spearAsset.status}
-              </strong>
+              <span>Quality Tier</span>
+              <strong>{metrics.qualityTier}</strong>
             </div>
           </div>
         )}

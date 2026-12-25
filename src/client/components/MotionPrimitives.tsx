@@ -1,31 +1,12 @@
-import React, { useEffect, useRef } from "react";
-import { X, AlertTriangle, RefreshCw } from "lucide-react";
-
-export function EditorialReveal({
-  children,
-  delayMs = 0,
-  className = "",
-}: {
-  children: React.ReactNode;
-  delayMs?: number;
-  className?: string;
-}) {
-  return (
-    <div
-      className={`motion-enter ${className}`}
-      style={{ animationDelay: `${delayMs}ms` }}
-    >
-      {children}
-    </div>
-  );
-}
+import React, { useEffect, useId, useRef } from "react";
+import { AlertTriangle, RefreshCw, X } from "lucide-react";
 
 export function AccessibleModal({
   isOpen,
   title,
   onClose,
   children,
-  maxWidth = "640px",
+  maxWidth = "520px",
 }: {
   isOpen: boolean;
   title: string;
@@ -33,6 +14,7 @@ export function AccessibleModal({
   children: React.ReactNode;
   maxWidth?: string;
 }) {
+  const titleId = useId();
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
@@ -66,11 +48,11 @@ export function AccessibleModal({
         className="modal-surface"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="modal-title"
+        aria-labelledby={titleId}
         style={{ maxWidth }}
       >
         <div className="modal-header">
-          <h2 id="modal-title" className="modal-title">
+          <h2 id={titleId} className="modal-title">
             {title}
           </h2>
           <button
@@ -80,11 +62,83 @@ export function AccessibleModal({
             aria-label={`Close ${title}`}
             onClick={onClose}
           >
-            <X size={18} strokeWidth={1.75} />
+            <X size={16} strokeWidth={1.5} />
           </button>
         </div>
         <div className="modal-body">{children}</div>
       </div>
+    </div>
+  );
+}
+
+export function StudioDrawer({
+  isOpen,
+  title,
+  subtitle,
+  onClose,
+  children,
+}: {
+  isOpen: boolean;
+  title: string;
+  subtitle?: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  const titleId = useId();
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+    const t = window.setTimeout(() => closeBtnRef.current?.focus(), 20);
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener("keydown", onKeyDown);
+      previousFocusRef.current?.focus?.();
+    };
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  return (
+    <div
+      className="drawer-backdrop"
+      role="presentation"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <aside
+        className="archival-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+      >
+        <div className="drawer-header">
+          <div className="drawer-header-copy">
+            <h2 id={titleId} className="drawer-title">
+              {title}
+            </h2>
+            {subtitle && <p className="drawer-subtitle">{subtitle}</p>}
+          </div>
+          <button
+            ref={closeBtnRef}
+            type="button"
+            className="icon-close-btn"
+            aria-label={`Close ${title}`}
+            onClick={onClose}
+          >
+            <X size={16} strokeWidth={1.5} />
+          </button>
+        </div>
+        <div className="drawer-body">{children}</div>
+      </aside>
     </div>
   );
 }
@@ -103,15 +157,15 @@ export function StatusNotice({
   return (
     <div className={`status-notice status-notice--${tone}`} role="status">
       <div className="status-notice-icon">
-        <AlertTriangle size={18} strokeWidth={1.75} />
+        <AlertTriangle size={16} strokeWidth={1.5} />
       </div>
       <div className="status-notice-copy">
         <strong>{title}</strong>
         <p>{message}</p>
       </div>
       {onRetry && (
-        <button type="button" className="btn btn-secondary btn-sm" onClick={onRetry}>
-          <RefreshCw size={14} strokeWidth={1.75} />
+        <button type="button" className="btn-hairline btn-sm" onClick={onRetry}>
+          <RefreshCw size={13} strokeWidth={1.5} />
           <span>Retry</span>
         </button>
       )}

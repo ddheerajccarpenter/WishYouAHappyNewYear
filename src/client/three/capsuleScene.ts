@@ -1,692 +1,854 @@
 import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { DEFAULT_CUSTOMIZATION, type CapsuleCustomization } from "../../shared/customization";
+import { createPrecisionMaterialBank, type PrecisionMaterialBank } from "./materials";
 import {
-  createCapsuleMaterialBank,
-  createPlaqueTexture,
-  createSoftSparkTexture,
-  type CapsuleMaterialBank,
-} from "./materials";
+  createArchivalPhotoTexture,
+  createPhotoTextureFromUrl,
+} from "./textures";
 
-export interface CapsuleViewportOptions {
-  mode: "capsule" | "wish_jar";
-  customization: CapsuleCustomization;
-  recipientName: string;
-  revealProgress: number; // 0 = sealed, 1 = opened
-  interactiveHover: boolean;
+export type ChamberIndex = 1 | 2 | 3;
+
+export interface LiveCapsuleBindings {
+  photoUrls: string[];
+  noteHasText: boolean;
+  noteEmoji?: string;
+  wishHasText: boolean;
 }
 
-export class CapsuleStageRig {
+export interface PrecisionRigConfig {
+  customization: CapsuleCustomization;
+  exploded: boolean;
+  activeChamber: ChamberIndex | null;
+  isUnlocked?: boolean;
+}
+
+export class PrecisionCapsuleRig {
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
-  private readonly materials: CapsuleMaterialBank;
-  private readonly root: THREE.Group;
+  readonly controls: OrbitControls;
 
-  // Base groups (reusable geometry, never rebuilt on config change)
-  private readonly timeCapsuleGroup: THREE.Group;
-  private readonly timeCapsuleLid: THREE.Group;
-  private readonly sculpture2027Group: THREE.Group;
-  private readonly orreryGroup: THREE.Group;
-  private readonly orreryRings: THREE.Mesh[] = [];
-  private readonly wishJarGroup: THREE.Group;
-  private readonly wishJarStars: THREE.Mesh[] = [];
+  private readonly materials: PrecisionMaterialBank;
+  private readonly capsuleRoot: THREE.Group;
 
-  // Swappable material targets
-  private readonly bodyMaterialTargets: THREE.Mesh[] = [];
+  // Modular stacked vertical assemblies
+  private readonly baseCapGroup: THREE.Group;
+  private readonly chamber03CoreGroup: THREE.Group;
+  private readonly chamber03SleeveGroup: THREE.Group;
+  private readonly midLowerCollarGroup: THREE.Group;
+  private readonly chamber02CoreGroup: THREE.Group;
+  private readonly chamber02SleeveGroup: THREE.Group;
+  private readonly midUpperCollarGroup: THREE.Group;
+  private readonly chamber01CoreGroup: THREE.Group;
+  private readonly chamber01SleeveGroup: THREE.Group;
+  private readonly topCapGroup: THREE.Group;
 
-  // Reusable decoration groups
-  private readonly decoStars: THREE.Group;
-  private readonly decoRibbons: THREE.Group;
-  private readonly decoNotes: THREE.Group;
-  private readonly decoFireworks: THREE.Group;
-  private readonly decoOrnaments: THREE.Group;
+  // Material-swappable hardware targets
+  private readonly hardwareTargets: THREE.Mesh[] = [];
 
-  // Platform & plaque
-  private readonly platformGroup: THREE.Group;
-  private readonly platformMesh: THREE.Mesh;
-  private readonly plaqueMesh: THREE.Mesh;
-  private readonly plaqueMaterial: THREE.MeshStandardMaterial;
-  private plaqueTexture: THREE.CanvasTexture | null = null;
-  private lastPlaqueKey = "";
+  // Live-bindable sub-objects
+  private readonly photoMeshA: THREE.Mesh;
+  private readonly photoMeshB: THREE.Mesh;
+  private readonly photoMatA: THREE.MeshStandardMaterial;
+  private readonly photoMatB: THREE.MeshStandardMaterial;
+  private defaultPhotoTexA: THREE.CanvasTexture;
+  private defaultPhotoTexB: THREE.CanvasTexture;
+  private customPhotoTexA: THREE.Texture | null = null;
+  private customPhotoTexB: THREE.Texture | null = null;
+  private lastPhotoKey = "";
 
-  // Poster ribbon / sign
-  private readonly posterBannerMesh: THREE.Mesh;
-  private readonly posterMaterial: THREE.MeshStandardMaterial;
-  private posterTexture: THREE.CanvasTexture | null = null;
-  private lastPosterKey = "";
+  private readonly waxSealGroup: THREE.Group;
+  private readonly wishFilamentMesh: THREE.Mesh;
+  private readonly wishLight: THREE.PointLight;
 
-  // Lights
-  private readonly ambientLight: THREE.AmbientLight;
+  // Studio floor & shadow receiver
+  private readonly floorMesh: THREE.Mesh;
+  private readonly shadowPlane: THREE.Mesh;
+
+  // Lighting
   private readonly keyLight: THREE.DirectionalLight;
-  private readonly warmRimLight: THREE.PointLight;
-  private readonly coreGlowLight: THREE.PointLight;
-  private readonly festivalLightA: THREE.PointLight;
-  private readonly festivalLightB: THREE.PointLight;
+  private readonly rimLight: THREE.DirectionalLight;
+  private readonly fillLight: THREE.DirectionalLight;
 
-  // Restrained soft bokeh particle system
-  private readonly particleGeometry: THREE.BufferGeometry;
-  private readonly particleMaterial: THREE.PointsMaterial;
-  private readonly particleTexture: THREE.CanvasTexture;
-  private readonly particlePoints: THREE.Points;
-  private readonly particleCount = 36;
-  private readonly particleSeeds: Float32Array;
+  // Raycaster
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly pointerNdc = new THREE.Vector2();
+  private readonly hitMeshes: THREE.Object3D[] = [];
 
+  // Interaction & Animation state
+  private isUserInteracting = false;
+  private idleResumeTimer = 0;
+  private explodedTarget = 0;
+  private explodedCurrent = 0;
+  private activeChamber: ChamberIndex | null = null;
   private currentConfig: CapsuleCustomization = DEFAULT_CUSTOMIZATION;
-  private currentMode: "capsule" | "wish_jar" = "capsule";
-  private revealTarget = 0;
-  private revealCurrent = 0;
-  private hoverMix = 0;
-  private isHovered = false;
-  private dragYaw = 0;
-  private dragPitch = 0;
-  private velYaw = 0;
-  private velPitch = 0;
+
+  private noteActive = false;
+  private wishActive = false;
+  private sealSpinRemaining = 0;
   private elapsed = 0;
 
-  constructor() {
+  // Camera framing
+  private viewportWidth = 1440;
+  private viewportHeight = 900;
+  private drawerOpen = false;
+  private viewOffsetX = 0;
+  private viewOffsetY = 0;
+  private targetViewOffsetX = 0;
+  private targetViewOffsetY = 0;
+  private baseCameraDist = 5.4;
+
+  constructor(domElement: HTMLElement, isSoftwareGpu = false) {
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(35, 1, 0.1, 45);
-    this.camera.position.set(0, 0.38, 6.75);
-    this.camera.lookAt(0, 0.12, 0);
 
-    this.materials = createCapsuleMaterialBank();
-    this.root = new THREE.Group();
-    this.scene.add(this.root);
+    this.camera = new THREE.PerspectiveCamera(34, 1, 0.1, 45);
+    this.camera.position.set(1.35, 0.9, 5.2);
 
-    // Three-point studio + core rim lighting for realistic gold/glass separation
-    this.ambientLight = new THREE.AmbientLight("#F6EDE0", 0.65);
-    this.keyLight = new THREE.DirectionalLight("#FFF4DF", 2.1);
-    this.keyLight.position.set(3.4, 5.0, 4.2);
+    this.controls = new OrbitControls(this.camera, domElement);
+    this.controls.target.set(0, 0.04, 0);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.065;
+    this.controls.enablePan = false;
+    this.controls.enableZoom = false; // Preserve framing on landing
+    this.controls.rotateSpeed = 0.65;
+    this.controls.minPolarAngle = THREE.MathUtils.degToRad(56);
+    this.controls.maxPolarAngle = THREE.MathUtils.degToRad(100);
+    this.controls.autoRotate = true;
+    this.controls.autoRotateSpeed = 0.57; // ~0.06 rad/s
 
-    this.warmRimLight = new THREE.PointLight("#E6BD6A", 3.2, 14);
-    this.warmRimLight.position.set(-2.6, 1.9, 2.6);
+    this.controls.addEventListener("start", this.handleOrbitStart);
+    this.controls.addEventListener("end", this.handleOrbitEnd);
 
-    this.coreGlowLight = new THREE.PointLight("#F3CF86", 1.8, 5);
-    this.coreGlowLight.position.set(0, 0.25, 0.8);
+    this.materials = createPrecisionMaterialBank(isSoftwareGpu);
+    this.capsuleRoot = new THREE.Group();
+    this.scene.add(this.capsuleRoot);
 
-    this.festivalLightA = new THREE.PointLight("#E6B86A", 0, 10);
-    this.festivalLightA.position.set(2.5, 1.2, 1.8);
+    // 1. Studio Product Lighting
+    this.keyLight = new THREE.DirectionalLight("#FFFDF9", 2.35);
+    this.keyLight.position.set(3.2, 5.2, 3.8);
+    this.keyLight.castShadow = true;
+    this.keyLight.shadow.mapSize.set(2048, 2048);
+    this.keyLight.shadow.camera.left = -2.2;
+    this.keyLight.shadow.camera.right = 2.2;
+    this.keyLight.shadow.camera.top = 2.6;
+    this.keyLight.shadow.camera.bottom = -2.2;
+    this.keyLight.shadow.camera.near = 1.0;
+    this.keyLight.shadow.camera.far = 14.0;
+    this.keyLight.shadow.bias = -0.0003;
+    this.keyLight.shadow.normalBias = 0.015;
+    this.keyLight.shadow.radius = 4;
 
-    this.festivalLightB = new THREE.PointLight("#C7D2E2", 0, 10);
-    this.festivalLightB.position.set(-2.2, -0.4, 2.2);
+    this.rimLight = new THREE.DirectionalLight("#E8ECF4", 1.55);
+    this.rimLight.position.set(-3.8, 2.8, -3.4);
 
-    this.scene.add(
-      this.ambientLight,
-      this.keyLight,
-      this.warmRimLight,
-      this.coreGlowLight,
-      this.festivalLightA,
-      this.festivalLightB,
+    this.fillLight = new THREE.DirectionalLight("#D6D3CB", 0.52);
+    this.fillLight.position.set(-3.2, 0.4, 3.6);
+
+    this.scene.add(this.keyLight, this.rimLight, this.fillLight);
+
+    // 2. Subtle Reflective-Matte Studio Floor blending cleanly into #0A0B0E
+    this.floorMesh = new THREE.Mesh(
+      new THREE.CircleGeometry(2.6, 64),
+      this.materials.studioFloor,
     );
+    this.floorMesh.rotation.x = -Math.PI / 2;
+    this.floorMesh.position.y = -1.26;
+    this.floorMesh.receiveShadow = true;
 
-    // 1. Time Capsule Base
-    this.timeCapsuleGroup = new THREE.Group();
-    this.timeCapsuleLid = new THREE.Group();
-    this.buildTimeCapsuleGeometry();
-    this.root.add(this.timeCapsuleGroup);
-
-    // 2. 2027 Sculpture Base
-    this.sculpture2027Group = new THREE.Group();
-    this.buildSculpture2027Geometry();
-    this.sculpture2027Group.visible = false;
-    this.root.add(this.sculpture2027Group);
-
-    // 3. Celestial Orrery Base
-    this.orreryGroup = new THREE.Group();
-    this.buildOrreryGeometry();
-    this.orreryGroup.visible = false;
-    this.root.add(this.orreryGroup);
-
-    // 4. Wish Jar 2027 Rig
-    this.wishJarGroup = new THREE.Group();
-    this.buildWishJarGeometry();
-    this.wishJarGroup.visible = false;
-    this.root.add(this.wishJarGroup);
-
-    // Decorations
-    this.decoStars = this.buildStarDecorations();
-    this.decoRibbons = this.buildRibbonDecorations();
-    this.decoNotes = this.buildHangingNotes();
-    this.decoFireworks = this.buildFireworkArcs();
-    this.decoOrnaments = this.buildOrnamentFinials();
-    this.root.add(
-      this.decoStars,
-      this.decoRibbons,
-      this.decoNotes,
-      this.decoFireworks,
-      this.decoOrnaments,
+    this.shadowPlane = new THREE.Mesh(
+      new THREE.CircleGeometry(4.6, 64),
+      this.materials.shadowCatcher,
     );
+    this.shadowPlane.rotation.x = -Math.PI / 2;
+    this.shadowPlane.position.y = -1.258;
+    this.shadowPlane.receiveShadow = true;
 
-    // Pedestal plinth with champagne trim rings for unmistakable contrast against #0B0C10
-    this.platformGroup = new THREE.Group();
-    const plinthGeo = new THREE.CylinderGeometry(1.38, 1.54, 0.24, 56);
-    this.platformMesh = new THREE.Mesh(plinthGeo, this.materials.platforms.obsidian_plinth);
-    this.platformMesh.position.y = -1.22;
+    this.scene.add(this.floorMesh, this.shadowPlane);
 
-    const plinthTopTrim = new THREE.Mesh(
-      new THREE.TorusGeometry(1.39, 0.018, 12, 64),
-      this.materials.trimGold,
-    );
-    plinthTopTrim.rotation.x = Math.PI / 2;
-    plinthTopTrim.position.y = -1.1;
+    // 3. Modular Machined Capsule Assemblies
+    this.baseCapGroup = new THREE.Group();
+    this.chamber03CoreGroup = new THREE.Group();
+    this.chamber03SleeveGroup = new THREE.Group();
+    this.midLowerCollarGroup = new THREE.Group();
+    this.chamber02CoreGroup = new THREE.Group();
+    this.chamber02SleeveGroup = new THREE.Group();
+    this.midUpperCollarGroup = new THREE.Group();
+    this.chamber01CoreGroup = new THREE.Group();
+    this.chamber01SleeveGroup = new THREE.Group();
+    this.topCapGroup = new THREE.Group();
 
-    const plinthBaseTrim = new THREE.Mesh(
-      new THREE.TorusGeometry(1.54, 0.016, 12, 64),
-      this.materials.trimSilver,
-    );
-    plinthBaseTrim.rotation.x = Math.PI / 2;
-    plinthBaseTrim.position.y = -1.34;
-
-    this.platformGroup.add(this.platformMesh, plinthTopTrim, plinthBaseTrim);
-    this.root.add(this.platformGroup);
-
-    // Engraved front plaque
-    const plaqueGeo = new THREE.PlaneGeometry(1.22, 0.44);
-    this.plaqueMaterial = new THREE.MeshStandardMaterial({
-      roughness: 0.34,
-      metalness: 0.42,
+    this.defaultPhotoTexA = createArchivalPhotoTexture(0);
+    this.defaultPhotoTexB = createArchivalPhotoTexture(1);
+    this.photoMatA = new THREE.MeshStandardMaterial({
+      map: this.defaultPhotoTexA,
+      roughness: 0.86,
+      metalness: 0.0,
     });
-    this.plaqueMesh = new THREE.Mesh(plaqueGeo, this.plaqueMaterial);
-    this.plaqueMesh.position.set(0, -1.04, 1.48);
-    this.plaqueMesh.rotation.x = -0.34;
-    this.root.add(this.plaqueMesh);
-
-    // Poster banner above capsule crown
-    const posterGeo = new THREE.PlaneGeometry(1.36, 0.48);
-    this.posterMaterial = new THREE.MeshStandardMaterial({
-      roughness: 0.36,
-      metalness: 0.28,
-      transparent: true,
-      opacity: 0.96,
+    this.photoMatB = new THREE.MeshStandardMaterial({
+      map: this.defaultPhotoTexB,
+      roughness: 0.86,
+      metalness: 0.0,
     });
-    this.posterBannerMesh = new THREE.Mesh(posterGeo, this.posterMaterial);
-    this.posterBannerMesh.position.set(0, 1.56, -0.34);
-    this.root.add(this.posterBannerMesh);
 
-    // Restrained soft circular bokeh particle points (36 max)
-    const positions = new Float32Array(this.particleCount * 3);
-    this.particleSeeds = new Float32Array(this.particleCount * 3);
-    for (let i = 0; i < this.particleCount; i += 1) {
-      const angle = (i / this.particleCount) * Math.PI * 2 * 2.4;
-      const radius = 0.95 + ((i * 19) % 100) / 85;
-      const y = (((i * 29) % 100) / 100 - 0.5) * 2.4;
-      positions[i * 3] = Math.cos(angle) * radius;
-      positions[i * 3 + 1] = y;
-      positions[i * 3 + 2] = Math.sin(angle) * radius;
+    this.photoMeshA = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.305), this.photoMatA);
+    this.photoMeshB = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.305), this.photoMatB);
+    this.waxSealGroup = new THREE.Group();
 
-      this.particleSeeds[i * 3] = angle;
-      this.particleSeeds[i * 3 + 1] = radius;
-      this.particleSeeds[i * 3 + 2] = ((i * 13) % 100) / 100;
+    const helixPts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 36; i += 1) {
+      const t = i / 36;
+      const a = t * Math.PI * 6;
+      helixPts.push(new THREE.Vector3(Math.cos(a) * 0.048, -0.64 + t * 0.34, Math.sin(a) * 0.048));
     }
-    this.particleTexture = createSoftSparkTexture();
-    this.particleGeometry = new THREE.BufferGeometry();
-    this.particleGeometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    this.particleMaterial = new THREE.PointsMaterial({
-      color: "#F3D99B",
-      map: this.particleTexture,
-      size: 0.11,
-      transparent: true,
-      opacity: 0.65,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    this.particlePoints = new THREE.Points(this.particleGeometry, this.particleMaterial);
-    this.root.add(this.particlePoints);
+    this.wishFilamentMesh = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(helixPts), 48, 0.006, 8, false),
+      this.materials.wishFilament,
+    );
+    this.wishLight = new THREE.PointLight("#F0A954", 0.65, 1.25, 2);
+    this.wishLight.position.set(0, -0.47, 0);
+
+    this.buildBaseCap();
+    this.buildChamber03();
+    this.buildMidLowerCollar();
+    this.buildChamber02();
+    this.buildMidUpperCollar();
+    this.buildChamber01();
+    this.buildTopCap();
+
+    this.capsuleRoot.add(
+      this.baseCapGroup,
+      this.chamber03CoreGroup,
+      this.chamber03SleeveGroup,
+      this.midLowerCollarGroup,
+      this.chamber02CoreGroup,
+      this.chamber02SleeveGroup,
+      this.midUpperCollarGroup,
+      this.chamber01CoreGroup,
+      this.chamber01SleeveGroup,
+      this.topCapGroup,
+    );
+
+    this.updateViewportSize(window.innerWidth, window.innerHeight, false);
   }
 
-  private buildTimeCapsuleGeometry(): void {
-    const coreMat = this.materials.primary.gold;
+  private handleOrbitStart = (): void => {
+    this.isUserInteracting = true;
+    this.controls.autoRotate = false;
+    this.idleResumeTimer = 0;
+  };
 
-    // Lower vault shell with sculpted tapered lathe profile (lighter & smoother geometry)
-    const lowerProfile = [
-      new THREE.Vector2(0.0, -0.92),
-      new THREE.Vector2(0.46, -0.9),
-      new THREE.Vector2(0.56, -0.8),
-      new THREE.Vector2(0.61, -0.45),
-      new THREE.Vector2(0.64, 0.12),
-    ];
-    const lowerShell = new THREE.Mesh(new THREE.LatheGeometry(lowerProfile, 36), coreMat);
-    this.bodyMaterialTargets.push(lowerShell);
+  private handleOrbitEnd = (): void => {
+    this.isUserInteracting = false;
+    this.idleResumeTimer = 2.6;
+  };
 
-    const baseCollar = new THREE.Mesh(
-      new THREE.TorusGeometry(0.57, 0.028, 12, 44),
-      this.materials.trimSilver,
-    );
-    baseCollar.rotation.x = Math.PI / 2;
-    baseCollar.position.y = -0.8;
-
-    const bottomCap = new THREE.Mesh(
-      new THREE.TorusGeometry(0.61, 0.018, 10, 44),
-      this.materials.trimGold,
-    );
-    bottomCap.rotation.x = Math.PI / 2;
-    bottomCap.position.y = -0.45;
-
-    // Recessed single-pass clearcoat viewing chamber around the capsule equator
-    const glassChamber = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.6, 0.6, 0.34, 36),
-      this.materials.primary.glass,
-    );
-    glassChamber.position.y = 0.28;
-
-    const lowerWaistRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.66, 0.032, 14, 48),
-      this.materials.trimGold,
-    );
-    lowerWaistRing.rotation.x = Math.PI / 2;
-    lowerWaistRing.position.y = 0.12;
-
-    const upperWaistRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.66, 0.032, 14, 48),
-      this.materials.trimGold,
-    );
-    upperWaistRing.rotation.x = Math.PI / 2;
-    upperWaistRing.position.y = 0.45;
-
-    // Faceted 2027 inner starlight crystal visible inside the glass chamber
-    const memoryCore = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.24, 1),
-      this.materials.innerGlow,
-    );
-    memoryCore.position.y = 0.28;
-
-    // Dual astrolabe orbital rings for depth & sculptural motion
-    const outerMeridian = new THREE.Mesh(
-      new THREE.TorusGeometry(0.98, 0.018, 12, 48),
-      this.materials.trimSilver,
-    );
-    outerMeridian.rotation.y = Math.PI / 5;
-    outerMeridian.position.y = 0.16;
-    this.orreryRings.push(outerMeridian);
-
-    const innerMeridian = new THREE.Mesh(
-      new THREE.TorusGeometry(0.86, 0.014, 10, 44),
-      this.materials.trimGold,
-    );
-    innerMeridian.rotation.set(0.45, -Math.PI / 4, 0.25);
-    innerMeridian.position.y = 0.16;
-    this.orreryRings.push(innerMeridian);
-
-    // Removable/opening sculpted dome lid via LatheGeometry
-    const lidProfile = [
-      new THREE.Vector2(0.64, 0.45),
-      new THREE.Vector2(0.58, 0.78),
-      new THREE.Vector2(0.52, 1.04),
-      new THREE.Vector2(0.36, 1.28),
-      new THREE.Vector2(0.14, 1.38),
-      new THREE.Vector2(0.0, 1.4),
-    ];
-    const domeCrown = new THREE.Mesh(new THREE.LatheGeometry(lidProfile, 36), coreMat);
-    this.bodyMaterialTargets.push(domeCrown);
-
-    const crownCollar = new THREE.Mesh(
-      new THREE.TorusGeometry(0.35, 0.018, 10, 36),
-      this.materials.trimGold,
-    );
-    crownCollar.rotation.x = Math.PI / 2;
-    crownCollar.position.y = 1.28;
-
-    const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.1, 0), this.materials.trimGold);
-    finial.position.y = 1.49;
-
-    this.timeCapsuleLid.add(domeCrown, crownCollar, finial);
-    this.timeCapsuleGroup.add(
-      lowerShell,
-      baseCollar,
-      bottomCap,
-      glassChamber,
-      lowerWaistRing,
-      upperWaistRing,
-      memoryCore,
-      outerMeridian,
-      innerMeridian,
-      this.timeCapsuleLid,
-    );
-  }
-
-  private buildSculpture2027Geometry(): void {
-    const coreMat = this.materials.primary.gold;
-
-    const archLeft = new THREE.Mesh(
-      new THREE.TorusGeometry(0.95, 0.055, 20, 64, Math.PI * 1.18),
-      coreMat,
-    );
-    archLeft.rotation.z = -Math.PI * 0.09;
-    archLeft.position.y = 0.05;
-    this.bodyMaterialTargets.push(archLeft);
-
-    const innerMonolith = new THREE.Mesh(new THREE.BoxGeometry(0.94, 1.34, 0.24), coreMat);
-    innerMonolith.position.y = 0.05;
-    this.bodyMaterialTargets.push(innerMonolith);
-
-    const corePrism = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 1), this.materials.innerGlow);
-    corePrism.position.set(0, 0.25, 0.17);
-
-    const crestRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.58, 0.025, 16, 64),
-      this.materials.trimGold,
-    );
-    crestRing.position.set(0, 0.25, 0.13);
-
-    this.sculpture2027Group.add(archLeft, innerMonolith, corePrism, crestRing);
-  }
-
-  private buildOrreryGeometry(): void {
-    const coreMat = this.materials.primary.gold;
-    const sunCore = new THREE.Mesh(new THREE.SphereGeometry(0.34, 32, 24), this.materials.innerGlow);
-    sunCore.position.y = 0.15;
-
-    const ringSpecs = [
-      { r: 0.72, tiltX: 0.5, tiltY: 0.1 },
-      { r: 0.96, tiltX: -0.65, tiltY: 0.8 },
-      { r: 1.18, tiltX: 0.15, tiltY: -0.55 },
-    ];
-    for (const spec of ringSpecs) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(spec.r, 0.028, 16, 72), coreMat);
-      ring.position.y = 0.15;
-      ring.rotation.set(spec.tiltX, spec.tiltY, 0);
-      this.bodyMaterialTargets.push(ring);
-      this.orreryRings.push(ring);
-      this.orreryGroup.add(ring);
+  private registerHardwareMesh(mesh: THREE.Mesh, chamber?: ChamberIndex): void {
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    this.hardwareTargets.push(mesh);
+    if (chamber) {
+      mesh.userData.chamber = chamber;
+      this.hitMeshes.push(mesh);
     }
-
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.16, 0.9, 24), this.materials.trimGold);
-    stem.position.y = -0.68;
-
-    this.orreryGroup.add(sunCore, stem);
   }
 
-  private buildWishJarGeometry(): void {
-    const glassBody = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.72, 0.76, 1.56, 40, 1, false),
-      this.materials.primary.glass,
+  private buildBaseCap(): void {
+    const capProfile = [
+      new THREE.Vector2(0.0, -1.04),
+      new THREE.Vector2(0.35, -1.04),
+      new THREE.Vector2(0.455, -0.995),
+      new THREE.Vector2(0.472, -0.955),
+      new THREE.Vector2(0.472, -0.84),
+      new THREE.Vector2(0.468, -0.745),
+      new THREE.Vector2(0.38, -0.74),
+      new THREE.Vector2(0.0, -0.74),
+    ];
+    const capBody = new THREE.Mesh(
+      new THREE.LatheGeometry(capProfile, 56),
+      this.materials.primary.charcoal,
     );
-    glassBody.position.y = -0.1;
+    this.registerHardwareMesh(capBody);
 
-    const neckRim = new THREE.Mesh(
-      new THREE.TorusGeometry(0.56, 0.05, 16, 48),
-      this.materials.trimGold,
+    const knurlBand = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.477, 0.477, 0.095, 56, 1, true),
+      this.materials.knurledCollar,
     );
-    neckRim.rotation.x = Math.PI / 2;
-    neckRim.position.y = 0.74;
+    knurlBand.position.y = -0.89;
+    knurlBand.castShadow = true;
 
-    const stopper = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.46, 0.52, 0.22, 32),
-      this.materials.trimGold,
+    const titaniumLip = new THREE.Mesh(
+      new THREE.TorusGeometry(0.47, 0.011, 12, 56),
+      this.materials.titaniumLip,
     );
-    stopper.position.y = 0.86;
+    titaniumLip.rotation.x = Math.PI / 2;
+    titaniumLip.position.y = -0.744;
 
-    const starGeo = new THREE.OctahedronGeometry(0.085, 0);
-    for (let i = 0; i < 12; i += 1) {
-      const star = new THREE.Mesh(starGeo, this.materials.innerGlow);
-      const angle = (i / 12) * Math.PI * 2;
-      const radius = 0.18 + (i % 3) * 0.14;
-      star.position.set(
-        Math.cos(angle) * radius,
-        -0.55 + (i / 12) * 1.0,
-        Math.sin(angle) * radius,
+    const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.34, 16), this.materials.hitProxy);
+    hit.position.y = -0.88;
+    hit.userData.chamber = 3;
+    this.hitMeshes.push(hit);
+
+    this.baseCapGroup.add(capBody, knurlBand, titaniumLip, hit);
+  }
+
+  private buildChamber03(): void {
+    // Internal Wish Core: titanium plinth pin + filament helix + translucent paper scroll
+    const pinBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.085, 0.11, 0.04, 28),
+      this.materials.titaniumLip,
+    );
+    pinBase.position.y = -0.71;
+
+    const scrollCylinder = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.145, 0.145, 0.35, 32, 1, true),
+      this.materials.wishScrollPaper,
+    );
+    scrollCylinder.position.y = -0.475;
+    scrollCylinder.rotation.z = 0.04;
+
+    const scrollTie = new THREE.Mesh(
+      new THREE.TorusGeometry(0.148, 0.006, 8, 32),
+      this.materials.primary.charcoal,
+    );
+    scrollTie.rotation.x = Math.PI / 2;
+    scrollTie.position.y = -0.475;
+
+    this.chamber03CoreGroup.add(
+      pinBase,
+      this.wishFilamentMesh,
+      this.wishLight,
+      scrollCylinder,
+      scrollTie,
+    );
+
+    // Frosted Quartz outer sleeve + chamfered titanium rings
+    const quartzSleeve = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.442, 0.442, 0.51, 52, 1, true),
+      this.materials.chamber03Quartz,
+    );
+    quartzSleeve.position.y = -0.48;
+
+    const lowerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.452, 0.012, 12, 52),
+      this.materials.titaniumLip,
+    );
+    lowerRing.rotation.x = Math.PI / 2;
+    lowerRing.position.y = -0.73;
+
+    const upperRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.452, 0.012, 12, 52),
+      this.materials.titaniumLip,
+    );
+    upperRing.rotation.x = Math.PI / 2;
+    upperRing.position.y = -0.23;
+
+    const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.49, 0.49, 0.52, 16), this.materials.hitProxy);
+    hit.position.y = -0.48;
+    hit.userData.chamber = 3;
+    this.hitMeshes.push(hit);
+
+    this.chamber03SleeveGroup.add(quartzSleeve, lowerRing, upperRing, hit);
+  }
+
+  private buildMidLowerCollar(): void {
+    const collar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.475, 0.475, 0.095, 56),
+      this.materials.primary.charcoal,
+    );
+    collar.position.y = -0.175;
+    this.registerHardwareMesh(collar);
+
+    const knurl = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.48, 0.48, 0.068, 56, 1, true),
+      this.materials.knurledCollar,
+    );
+    knurl.position.y = -0.175;
+
+    const botLip = new THREE.Mesh(
+      new THREE.TorusGeometry(0.474, 0.009, 10, 56),
+      this.materials.titaniumLip,
+    );
+    botLip.rotation.x = Math.PI / 2;
+    botLip.position.y = -0.222;
+
+    const topLip = new THREE.Mesh(
+      new THREE.TorusGeometry(0.474, 0.009, 10, 56),
+      this.materials.titaniumLip,
+    );
+    topLip.rotation.x = Math.PI / 2;
+    topLip.position.y = -0.128;
+
+    this.midLowerCollarGroup.add(collar, knurl, botLip, topLip);
+  }
+
+  private buildChamber02(): void {
+    // Internal Sealed Note tray holding folded bone-paper letter + vermilion wax seal
+    const trayBacking = new THREE.Mesh(
+      new THREE.BoxGeometry(0.036, 0.36, 0.08),
+      this.materials.spineMetal,
+    );
+    trayBacking.position.set(0, 0.13, -0.055);
+    trayBacking.castShadow = true;
+
+    const letterGroup = new THREE.Group();
+    const letterCard = new THREE.Mesh(
+      new THREE.BoxGeometry(0.36, 0.28, 0.018),
+      this.materials.letterPaper,
+    );
+    letterCard.castShadow = true;
+    letterCard.receiveShadow = true;
+
+    // Vermilion wax seal (#D95D39) centered on letter fold
+    const sealDisc = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.054, 0.06, 0.012, 24),
+      this.materials.vermilionWax,
+    );
+    sealDisc.rotation.x = Math.PI / 2;
+    sealDisc.position.z = 0.013;
+
+    const sealRim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.039, 0.006, 10, 24),
+      this.materials.vermilionWax,
+    );
+    sealRim.position.z = 0.019;
+
+    const sealPip = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.014, 0.016, 0.008, 16),
+      this.materials.vermilionWax,
+    );
+    sealPip.rotation.x = Math.PI / 2;
+    sealPip.position.z = 0.02;
+
+    this.waxSealGroup.add(sealDisc, sealRim, sealPip);
+    letterGroup.add(letterCard, this.waxSealGroup);
+    letterGroup.position.set(0, 0.13, 0.02);
+    letterGroup.rotation.set(-0.14, 0.18, 0.03);
+
+    this.chamber02CoreGroup.add(trayBacking, letterGroup);
+
+    // Smoked optical glass sleeve
+    const smokedSleeve = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.442, 0.442, 0.49, 52, 1, true),
+      this.materials.chamber02SmokedGlass,
+    );
+    smokedSleeve.position.y = 0.13;
+
+    const botRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.452, 0.011, 12, 52),
+      this.materials.titaniumLip,
+    );
+    botRing.rotation.x = Math.PI / 2;
+    botRing.position.y = -0.11;
+
+    const topRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.452, 0.011, 12, 52),
+      this.materials.titaniumLip,
+    );
+    topRing.rotation.x = Math.PI / 2;
+    topRing.position.y = 0.37;
+
+    const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.49, 0.49, 0.5, 16), this.materials.hitProxy);
+    hit.position.y = 0.13;
+    hit.userData.chamber = 2;
+    this.hitMeshes.push(hit);
+
+    this.chamber02SleeveGroup.add(smokedSleeve, botRing, topRing, hit);
+  }
+
+  private buildMidUpperCollar(): void {
+    const collar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.475, 0.475, 0.095, 56),
+      this.materials.primary.charcoal,
+    );
+    collar.position.y = 0.425;
+    this.registerHardwareMesh(collar);
+
+    const knurl = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.48, 0.48, 0.068, 56, 1, true),
+      this.materials.knurledCollar,
+    );
+    knurl.position.y = 0.425;
+
+    const botLip = new THREE.Mesh(
+      new THREE.TorusGeometry(0.474, 0.009, 10, 56),
+      this.materials.titaniumLip,
+    );
+    botLip.rotation.x = Math.PI / 2;
+    botLip.position.y = 0.378;
+
+    const topLip = new THREE.Mesh(
+      new THREE.TorusGeometry(0.474, 0.009, 10, 56),
+      this.materials.titaniumLip,
+    );
+    topLip.rotation.x = Math.PI / 2;
+    topLip.position.y = 0.472;
+
+    this.midUpperCollarGroup.add(collar, knurl, botLip, topLip);
+  }
+
+  private buildChamber01(): void {
+    // Central brushed-metal spine + two angled miniature archival photo prints
+    const spine = new THREE.Mesh(
+      new THREE.BoxGeometry(0.036, 0.42, 0.036),
+      this.materials.spineMetal,
+    );
+    spine.position.y = 0.72;
+    spine.castShadow = true;
+
+    const clipTop = new THREE.Mesh(
+      new THREE.BoxGeometry(0.28, 0.022, 0.052),
+      this.materials.titaniumLip,
+    );
+    clipTop.position.y = 0.89;
+
+    const buildPrintCard = (frontMesh: THREE.Mesh) => {
+      const card = new THREE.Group();
+      const backing = new THREE.Mesh(
+        new THREE.BoxGeometry(0.244, 0.31, 0.008),
+        this.materials.bonePaper,
       );
-      star.userData = { baseAngle: angle, radius, phase: i * 0.52 };
-      this.wishJarStars.push(star);
-      this.wishJarGroup.add(star);
-    }
+      backing.castShadow = true;
+      backing.receiveShadow = true;
+      frontMesh.position.z = 0.0048;
+      card.add(backing, frontMesh);
+      return card;
+    };
 
-    this.wishJarGroup.add(glassBody, neckRim, stopper);
+    const cardA = buildPrintCard(this.photoMeshA);
+    cardA.position.set(-0.108, 0.71, 0.035);
+    cardA.rotation.set(-0.08, 0.28, 0.06);
+
+    const cardB = buildPrintCard(this.photoMeshB);
+    cardB.position.set(0.108, 0.71, -0.025);
+    cardB.rotation.set(0.06, Math.PI - 0.28, -0.05);
+
+    this.chamber01CoreGroup.add(spine, clipTop, cardA, cardB);
+
+    // Clear thick-walled optical glass cylinder
+    const clearGlass = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.45, 0.45, 0.48, 56, 1, true),
+      this.materials.chamber01Glass,
+    );
+    clearGlass.position.y = 0.72;
+
+    const botRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.458, 0.011, 12, 56),
+      this.materials.titaniumLip,
+    );
+    botRing.rotation.x = Math.PI / 2;
+    botRing.position.y = 0.48;
+
+    const topRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.458, 0.011, 12, 56),
+      this.materials.titaniumLip,
+    );
+    topRing.rotation.x = Math.PI / 2;
+    topRing.position.y = 0.96;
+
+    const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.49, 0.49, 0.49, 16), this.materials.hitProxy);
+    hit.position.y = 0.72;
+    hit.userData.chamber = 1;
+    this.hitMeshes.push(hit);
+
+    this.chamber01SleeveGroup.add(clearGlass, botRing, topRing, hit);
   }
 
-  private buildStarDecorations(): THREE.Group {
-    const group = new THREE.Group();
-    const starGeo = new THREE.OctahedronGeometry(0.068, 0);
-    for (let i = 0; i < 8; i += 1) {
-      const star = new THREE.Mesh(starGeo, this.materials.trimGold);
-      const a = (i / 8) * Math.PI * 2;
-      star.position.set(Math.cos(a) * 1.24, Math.sin(a * 2) * 0.48 + 0.18, Math.sin(a) * 1.24);
-      group.add(star);
-    }
-    return group;
+  private buildTopCap(): void {
+    const crownProfile = [
+      new THREE.Vector2(0.0, 0.96),
+      new THREE.Vector2(0.38, 0.96),
+      new THREE.Vector2(0.472, 0.965),
+      new THREE.Vector2(0.472, 1.075),
+      new THREE.Vector2(0.445, 1.115),
+      new THREE.Vector2(0.34, 1.135),
+      new THREE.Vector2(0.32, 1.155),
+      new THREE.Vector2(0.0, 1.155),
+    ];
+    const crownBody = new THREE.Mesh(
+      new THREE.LatheGeometry(crownProfile, 56),
+      this.materials.primary.charcoal,
+    );
+    this.registerHardwareMesh(crownBody);
+
+    const knurlBand = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.477, 0.477, 0.072, 56, 1, true),
+      this.materials.knurledCollar,
+    );
+    knurlBand.position.y = 1.022;
+
+    const titaniumBezel = new THREE.Mesh(
+      new THREE.TorusGeometry(0.47, 0.011, 12, 56),
+      this.materials.titaniumLip,
+    );
+    titaniumBezel.rotation.x = Math.PI / 2;
+    titaniumBezel.position.y = 0.965;
+
+    // Tiny flush vermilion horological index dot on front crown bezel
+    const indexDot = new THREE.Mesh(
+      new THREE.SphereGeometry(0.016, 12, 12),
+      this.materials.vermilionWax,
+    );
+    indexDot.position.set(0, 1.095, 0.462);
+
+    const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.24, 16), this.materials.hitProxy);
+    hit.position.y = 1.06;
+    hit.userData.chamber = 1;
+    this.hitMeshes.push(hit);
+
+    this.topCapGroup.add(crownBody, knurlBand, titaniumBezel, indexDot, hit);
   }
 
-  private buildRibbonDecorations(): THREE.Group {
-    const group = new THREE.Group();
-    const ribbonGeo = new THREE.TorusGeometry(0.86, 0.013, 12, 64);
-    const ribbonA = new THREE.Mesh(ribbonGeo, this.materials.trimGold);
-    ribbonA.rotation.set(0.95, 0.4, 0.2);
-    ribbonA.position.y = 0.15;
-    const ribbonB = new THREE.Mesh(ribbonGeo, this.materials.trimSilver);
-    ribbonB.rotation.set(-0.95, -0.35, 0.25);
-    ribbonB.position.y = 0.15;
-    group.add(ribbonA, ribbonB);
-    return group;
+  applyConfig(config: PrecisionRigConfig): void {
+    this.currentConfig = config.customization;
+    this.explodedTarget = config.exploded || config.isUnlocked ? 1 : 0;
+    this.activeChamber = config.activeChamber;
+
+    const mat =
+      this.materials.primary[config.customization.material] ?? this.materials.primary.charcoal;
+    for (const mesh of this.hardwareTargets) {
+      mesh.material = mat;
+    }
+
+    const intensity = config.customization.environment.lightIntensity;
+    this.keyLight.intensity = 2.35 * intensity;
+    this.rimLight.intensity = 1.55 * intensity;
+    this.fillLight.intensity = 0.52 * intensity;
   }
 
-  private buildHangingNotes(): THREE.Group {
-    const group = new THREE.Group();
-    const noteGeo = new THREE.BoxGeometry(0.18, 0.24, 0.015);
-    const noteMat = this.materials.platforms.ivory_marble;
-    for (let i = 0; i < 4; i += 1) {
-      const note = new THREE.Mesh(noteGeo, noteMat);
-      const a = (i / 4) * Math.PI * 2 + 0.4;
-      note.position.set(Math.cos(a) * 1.12, -0.22 + (i % 2) * 0.34, Math.sin(a) * 1.12);
-      note.rotation.y = -a;
-      group.add(note);
-    }
-    return group;
-  }
+  setLiveBindings(bindings: LiveCapsuleBindings): void {
+    this.noteActive = bindings.noteHasText;
+    this.wishActive = bindings.wishHasText;
 
-  private buildFireworkArcs(): THREE.Group {
-    const group = new THREE.Group();
-    const arcGeo = new THREE.TorusGeometry(1.4, 0.012, 10, 48, Math.PI * 0.52);
-    for (let i = 0; i < 3; i += 1) {
-      const arc = new THREE.Mesh(arcGeo, this.materials.innerGlow);
-      arc.rotation.z = (i / 3) * Math.PI * 2;
-      arc.rotation.y = i * 0.6;
-      arc.position.y = 0.35;
-      group.add(arc);
-    }
-    return group;
-  }
+    const key = bindings.photoUrls.join("|");
+    if (key === this.lastPhotoKey) return;
+    this.lastPhotoKey = key;
 
-  private buildOrnamentFinials(): THREE.Group {
-    const group = new THREE.Group();
-    const sphereGeo = new THREE.SphereGeometry(0.075, 16, 16);
-    for (let i = 0; i < 6; i += 1) {
-      const orb = new THREE.Mesh(sphereGeo, i % 2 === 0 ? this.materials.trimGold : this.materials.trimSilver);
-      const a = (i / 6) * Math.PI * 2;
-      orb.position.set(Math.cos(a) * 1.35, -0.94, Math.sin(a) * 1.35);
-      group.add(orb);
-    }
-    return group;
-  }
-
-  applyOptions(opts: CapsuleViewportOptions): void {
-    this.currentMode = opts.mode;
-    this.currentConfig = opts.customization;
-    this.revealTarget = opts.revealProgress;
-    this.isHovered = opts.interactiveHover;
-
-    const cfg = opts.customization;
-
-    const isJar = opts.mode === "wish_jar";
-    this.wishJarGroup.visible = isJar;
-    this.timeCapsuleGroup.visible = !isJar && cfg.base === "time_capsule";
-    this.sculpture2027Group.visible = !isJar && cfg.base === "sculpture_2027";
-    this.orreryGroup.visible = !isJar && cfg.base === "celestial_orrery";
-
-    const chosenMat = this.materials.primary[cfg.material];
-    for (const mesh of this.bodyMaterialTargets) {
-      mesh.material = chosenMat;
-    }
-
-    const decoSet = new Set(cfg.decorations);
-    this.decoStars.visible = !isJar && decoSet.has("stars");
-    this.decoRibbons.visible = !isJar && decoSet.has("ribbons");
-    this.decoNotes.visible = !isJar && decoSet.has("hanging_notes");
-    this.decoFireworks.visible = !isJar && decoSet.has("fireworks");
-    this.decoOrnaments.visible = !isJar && decoSet.has("ornaments");
-
-    if (cfg.environment.platform === "none") {
-      this.platformGroup.visible = false;
-    } else {
-      this.platformGroup.visible = true;
-      this.platformMesh.material = this.materials.platforms[cfg.environment.platform];
-    }
-
-    const showPlaque = !isJar && (cfg.plaques.showRecipientName || Boolean(cfg.plaques.quote));
-    this.plaqueMesh.visible = showPlaque;
-    if (showPlaque) {
-      const headline = cfg.plaques.showRecipientName ? opts.recipientName || "For You" : "New Year 2027";
-      const subline = cfg.plaques.quote || cfg.plaques.personalMessage;
-      const yearText = cfg.plaques.yearInscription || "2026 -> 2027";
-      const plaqueKey = `${headline}|${subline}|${yearText}`;
-      if (plaqueKey !== this.lastPlaqueKey) {
-        this.plaqueTexture?.dispose();
-        this.plaqueTexture = createPlaqueTexture(headline, subline, yearText);
-        this.plaqueMaterial.map = this.plaqueTexture;
-        this.plaqueMaterial.needsUpdate = true;
-        this.lastPlaqueKey = plaqueKey;
+    const loadSlot = (url: string | undefined, slot: "A" | "B") => {
+      if (!url) {
+        if (slot === "A") {
+          this.customPhotoTexA?.dispose();
+          this.customPhotoTexA = null;
+          this.photoMatA.map = this.defaultPhotoTexA;
+          this.photoMatA.needsUpdate = true;
+        } else {
+          this.customPhotoTexB?.dispose();
+          this.customPhotoTexB = null;
+          this.photoMatB.map = this.defaultPhotoTexB;
+          this.photoMatB.needsUpdate = true;
+        }
+        return;
       }
-    }
 
-    const hasPosters = !isJar && cfg.posters.length > 0;
-    this.posterBannerMesh.visible = hasPosters;
-    if (hasPosters) {
-      const title = cfg.posters.includes("custom_greeting")
-        ? cfg.customPosterText || "Happy New Year 2027"
-        : cfg.posters.includes("happy_new_year")
-          ? "Happy New Year"
-          : "2027";
-      const sub = cfg.posters.includes("year_2027") ? "CHAPTER 2027 · SEALED ARCHIVE" : "TIME CAPSULE";
-      const posterKey = `${title}|${sub}`;
-      if (posterKey !== this.lastPosterKey) {
-        this.posterTexture?.dispose();
-        this.posterTexture = createPlaqueTexture(title, sub, "NEW YEAR 2027");
-        this.posterMaterial.map = this.posterTexture;
-        this.posterMaterial.needsUpdate = true;
-        this.lastPosterKey = posterKey;
-      }
-    }
+      createPhotoTextureFromUrl(url, slot === "A" ? "FIG. 01 — 2026" : "FIG. 02 — 2026")
+        .then((tex) => {
+          if (slot === "A") {
+            this.customPhotoTexA?.dispose();
+            this.customPhotoTexA = tex;
+            this.photoMatA.map = tex;
+            this.photoMatA.needsUpdate = true;
+          } else {
+            this.customPhotoTexB?.dispose();
+            this.customPhotoTexB = tex;
+            this.photoMatB.map = tex;
+            this.photoMatB.needsUpdate = true;
+          }
+        })
+        .catch(() => {
+          // Keep default archival print if preview URL fails
+        });
+    };
 
-    const intensity = cfg.environment.lightIntensity;
-    if (cfg.lighting === "none") {
-      this.ambientLight.intensity = 0.35;
-      this.keyLight.intensity = 0.45;
-      this.warmRimLight.intensity = 0;
-      this.coreGlowLight.intensity = 0.3;
-      this.festivalLightA.intensity = 0;
-      this.festivalLightB.intensity = 0;
-    } else if (cfg.lighting === "warm") {
-      this.ambientLight.intensity = 0.65 * intensity;
-      this.keyLight.intensity = 2.0 * intensity;
-      this.warmRimLight.intensity = 3.1 * intensity;
-      this.coreGlowLight.intensity = 1.7 * intensity;
-      this.festivalLightA.intensity = 0.6 * intensity;
-      this.festivalLightB.intensity = 0;
-    } else if (cfg.lighting === "colorful") {
-      this.ambientLight.intensity = 0.72 * intensity;
-      this.keyLight.intensity = 1.7 * intensity;
-      this.warmRimLight.intensity = 1.6 * intensity;
-      this.coreGlowLight.intensity = 1.8 * intensity;
-      this.festivalLightA.intensity = 2.5 * intensity;
-      this.festivalLightB.intensity = 2.2 * intensity;
+    loadSlot(bindings.photoUrls[0], "A");
+    if (bindings.photoUrls.length === 1) {
+      // Mirror single uploaded print cleanly onto slot B or keep Fig 02
+      loadSlot(undefined, "B");
     } else {
-      this.ambientLight.intensity = 1.05 * intensity;
-      this.keyLight.intensity = 1.15 * intensity;
-      this.warmRimLight.intensity = 1.4 * intensity;
-      this.coreGlowLight.intensity = 1.3 * intensity;
-      this.festivalLightA.intensity = 0;
-      this.festivalLightB.intensity = 0;
+      loadSlot(bindings.photoUrls[1], "B");
+    }
+  }
+
+  triggerSealSequence(): void {
+    this.explodedTarget = 0;
+    this.activeChamber = null;
+    this.sealSpinRemaining = Math.PI * 0.5;
+  }
+
+  updateViewportSize(width: number, height: number, drawerOpen: boolean): void {
+    this.viewportWidth = Math.max(width, 1);
+    this.viewportHeight = Math.max(height, 1);
+    this.drawerOpen = drawerOpen;
+
+    const aspect = this.viewportWidth / this.viewportHeight;
+    this.camera.aspect = aspect;
+
+    const isMobile = this.viewportWidth < 768;
+    if (isMobile) {
+      // Fit full exploded capsule comfortably in the center-upper half on 390x844
+      this.baseCameraDist = 9.8;
+      this.targetViewOffsetX = 0;
+      this.targetViewOffsetY = Math.round(this.viewportHeight * 0.075);
+    } else {
+      const verticalFactor = THREE.MathUtils.clamp(900 / Math.max(this.viewportHeight, 660), 1.0, 1.18);
+      this.baseCameraDist = 5.95 * verticalFactor;
+      this.targetViewOffsetX = drawerOpen && this.viewportWidth >= 1024 ? 228 : 0;
+      this.targetViewOffsetY = 0;
     }
 
-    this.materials.innerGlow.emissiveIntensity = cfg.effects.subtleIllumination ? 1.55 : 0.7;
+    if (this.elapsed < 0.12) {
+      const dir = new THREE.Vector3(0.24, 0.16, 0.96).normalize();
+      this.camera.position.copy(this.controls.target).addScaledVector(dir, this.baseCameraDist);
+      this.viewOffsetX = this.targetViewOffsetX;
+      this.viewOffsetY = this.targetViewOffsetY;
+    }
 
-    const showParticles =
-      cfg.environment.particleDensity !== "off" && (cfg.effects.sparkles || cfg.effects.confetti || isJar);
-    this.particlePoints.visible = showParticles;
-    this.particleMaterial.opacity = cfg.environment.particleDensity === "low" ? 0.38 : 0.68;
-    this.particleMaterial.color.set(cfg.effects.confetti ? "#DFBF7D" : "#F3D99B");
+    this.applyCameraProjection();
   }
 
-  nudgeDrag(deltaX: number, deltaY = 0): void {
-    this.velYaw += deltaX * 0.011;
-    this.velPitch += deltaY * 0.007;
+  private applyCameraProjection(): void {
+    if (Math.abs(this.viewOffsetX) > 0.5 || Math.abs(this.viewOffsetY) > 0.5) {
+      this.camera.setViewOffset(
+        this.viewportWidth,
+        this.viewportHeight,
+        this.viewOffsetX,
+        this.viewOffsetY,
+        this.viewportWidth,
+        this.viewportHeight,
+      );
+    } else {
+      this.camera.clearViewOffset();
+    }
+    this.camera.updateProjectionMatrix();
   }
 
-  update(dt: number, reducedMotion: boolean, qualityScale: number): void {
+  raycastCapsule(clientX: number, clientY: number): { hit: boolean; chamber: ChamberIndex | null } {
+    if (this.isUserInteracting) return { hit: false, chamber: null };
+    this.pointerNdc.set(
+      (clientX / Math.max(this.viewportWidth, 1)) * 2 - 1,
+      -(clientY / Math.max(this.viewportHeight, 1)) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+    const hits = this.raycaster.intersectObjects(this.hitMeshes, false);
+    if (hits.length === 0) return { hit: false, chamber: null };
+    const ch = (hits[0].object.userData?.chamber as ChamberIndex | undefined) ?? null;
+    return { hit: true, chamber: ch };
+  }
+
+  update(dt: number, animateMotion: boolean): void {
     this.elapsed += dt;
 
-    // Integrate 2-axis drag inertia smoothly
-    this.dragYaw += this.velYaw;
-    this.dragPitch = THREE.MathUtils.clamp(this.dragPitch + this.velPitch, -0.28, 0.28);
-    this.velYaw *= Math.exp(-9 * dt);
-    this.velPitch *= Math.exp(-9 * dt);
-
-    const lerpFactor = 1 - Math.exp(-5.5 * dt);
-    this.revealCurrent += (this.revealTarget - this.revealCurrent) * lerpFactor;
-    this.hoverMix += ((this.isHovered ? 1 : 0) - this.hoverMix) * lerpFactor;
-
-    this.timeCapsuleLid.position.y = this.revealCurrent * 0.72;
-    this.timeCapsuleLid.rotation.z = this.revealCurrent * 0.14;
-    this.materials.innerGlow.emissiveIntensity =
-      (this.currentConfig.effects.subtleIllumination ? 1.45 : 0.7) +
-      this.revealCurrent * 0.95 +
-      this.hoverMix * 0.35;
-
-    if (!reducedMotion && (this.currentConfig.effects.celebrationLoop || this.currentMode === "wish_jar")) {
-      const slowSpin = this.elapsed * 0.22;
-      this.root.rotation.y = slowSpin + this.dragYaw;
-      this.root.rotation.x = this.dragPitch;
-      this.root.position.y = Math.sin(this.elapsed * 1.15) * 0.04 + this.hoverMix * 0.05;
-
-      for (let i = 0; i < this.orreryRings.length; i += 1) {
-        this.orreryRings[i].rotation.z += dt * (0.24 + i * 0.1);
-      }
-
-      if (this.currentMode === "wish_jar") {
-        for (const star of this.wishJarStars) {
-          const seed = star.userData as { baseAngle: number; radius: number; phase: number };
-          const t = this.elapsed * 0.72 + seed.phase;
-          star.position.x = Math.cos(seed.baseAngle + t * 0.32) * seed.radius;
-          star.position.z = Math.sin(seed.baseAngle + t * 0.32) * seed.radius;
-          star.position.y = -0.5 + ((t * 0.22) % 1.05);
-          star.rotation.y += dt * 1.05;
-        }
-      }
-
-      if (this.particlePoints.visible) {
-        const posAttr = this.particleGeometry.getAttribute("position") as THREE.BufferAttribute;
-        const activeCount = Math.max(12, Math.floor(this.particleCount * qualityScale));
-        this.particleGeometry.setDrawRange(0, activeCount);
-        for (let i = 0; i < activeCount; i += 1) {
-          const angle = this.particleSeeds[i * 3] + this.elapsed * 0.15;
-          const radius = this.particleSeeds[i * 3 + 1];
-          const phase = this.particleSeeds[i * 3 + 2];
-          posAttr.setXYZ(
-            i,
-            Math.cos(angle) * radius,
-            ((phase + this.elapsed * 0.065) % 1) * 2.5 - 1.2,
-            Math.sin(angle) * radius,
-          );
-        }
-        posAttr.needsUpdate = true;
-      }
-    } else {
-      this.root.rotation.y = this.dragYaw;
-      this.root.rotation.x = this.dragPitch;
+    // Smooth view offset interpolation for desktop drawer / mobile upper-half framing
+    const offsetLerp = 1 - Math.exp(-8 * dt);
+    if (
+      Math.abs(this.targetViewOffsetX - this.viewOffsetX) > 0.25 ||
+      Math.abs(this.targetViewOffsetY - this.viewOffsetY) > 0.25
+    ) {
+      this.viewOffsetX += (this.targetViewOffsetX - this.viewOffsetX) * offsetLerp;
+      this.viewOffsetY += (this.targetViewOffsetY - this.viewOffsetY) * offsetLerp;
+      this.applyCameraProjection();
     }
 
-    // Gentle pitch relaxation back toward level resting pose
-    this.dragPitch *= Math.exp(-1.5 * dt);
-    this.dragYaw *= Math.exp(-0.22 * dt);
+    // Idle rotation control (~0.06 rad/s) yielding immediately on interaction
+    if (!animateMotion || !this.currentConfig.effects.celebrationLoop) {
+      this.controls.autoRotate = false;
+    } else if (!this.isUserInteracting) {
+      if (this.idleResumeTimer > 0) {
+        this.idleResumeTimer = Math.max(0, this.idleResumeTimer - dt);
+        if (this.idleResumeTimer === 0) {
+          this.controls.autoRotate = true;
+        }
+      } else {
+        this.controls.autoRotate = true;
+      }
+    }
+
+    // Mechanical exploded Y-axis damping
+    const expLerp = 1 - Math.exp(-7 * dt);
+    this.explodedCurrent += (this.explodedTarget - this.explodedCurrent) * expLerp;
+    const e = this.explodedCurrent;
+
+    this.baseCapGroup.position.y = -0.34 * e;
+    this.chamber03CoreGroup.position.y = -0.18 * e;
+    this.chamber03SleeveGroup.position.y = -0.28 * e;
+    this.midLowerCollarGroup.position.y = -0.05 * e;
+    this.chamber02CoreGroup.position.y = 0.08 * e;
+    this.chamber02SleeveGroup.position.y = 0.20 * e;
+    this.midUpperCollarGroup.position.y = 0.31 * e;
+    this.chamber01CoreGroup.position.y = 0.45 * e;
+    this.chamber01SleeveGroup.position.y = 0.62 * e;
+    this.topCapGroup.position.y = 0.78 * e;
+
+    // Chamber focus target Y & subtle distance adaptation
+    let targetY = 0.04 + 0.16 * e;
+    let desiredDist = this.baseCameraDist * (1 + 0.22 * e);
+    if (this.activeChamber === 1) {
+      targetY = 0.36 + 0.24 * e;
+      desiredDist = this.baseCameraDist * (this.viewportWidth < 768 ? 1.2 : 1.14);
+    } else if (this.activeChamber === 2) {
+      targetY = 0.1 + 0.06 * e;
+      desiredDist = this.baseCameraDist * (this.viewportWidth < 768 ? 1.18 : 1.1);
+    } else if (this.activeChamber === 3) {
+      targetY = -0.32 - 0.1 * e;
+      desiredDist = this.baseCameraDist * (this.viewportWidth < 768 ? 1.18 : 1.1);
+    }
+
+    const camLerp = 1 - Math.exp(-6.5 * dt);
+    this.controls.target.y += (targetY - this.controls.target.y) * camLerp;
+
+    const currentDist = this.camera.position.distanceTo(this.controls.target);
+    if (Math.abs(desiredDist - currentDist) > 0.01 && !this.isUserInteracting) {
+      const nextDist = currentDist + (desiredDist - currentDist) * camLerp;
+      const offset = this.camera.position.clone().sub(this.controls.target).normalize().multiplyScalar(nextDist);
+      this.camera.position.copy(this.controls.target).add(offset);
+    }
+
+    // Seal lock rotation sequence
+    if (this.sealSpinRemaining > 0.001) {
+      const step = this.sealSpinRemaining * (1 - Math.exp(-8 * dt));
+      this.capsuleRoot.rotation.y += step;
+      this.sealSpinRemaining -= step;
+    }
+
+    // Subtle 1-second horological breath on Chamber 03 filament + live bindings
+    const secFrac = (Date.now() % 1000) / 1000;
+    const breath = animateMotion ? 0.5 + 0.5 * Math.sin(secFrac * Math.PI * 2) : 0.5;
+    const wishBase = this.wishActive ? 2.4 : 1.15;
+    this.materials.wishFilament.emissiveIntensity = wishBase + breath * (this.wishActive ? 0.65 : 0.35);
+    this.wishLight.intensity = (this.wishActive ? 1.25 : 0.58) + breath * 0.18;
+
+    // Subtle vermilion wax-seal pulse when typing in Chamber 02
+    if (this.noteActive) {
+      const pulse = animateMotion ? 0.5 + 0.5 * Math.sin(this.elapsed * 4.2) : 0.5;
+      this.materials.vermilionWax.emissiveIntensity = 0.28 + pulse * 0.32;
+      const s = 1 + pulse * 0.05;
+      this.waxSealGroup.scale.setScalar(s);
+    } else {
+      this.materials.vermilionWax.emissiveIntensity = 0.06;
+      this.waxSealGroup.scale.setScalar(1);
+    }
+
+    // Subtle hover float of the entire sealed chronometer above studio floor
+    if (animateMotion && !this.drawerOpen) {
+      this.capsuleRoot.position.y = Math.sin(this.elapsed * 1.1) * 0.015;
+    } else {
+      this.capsuleRoot.position.y = 0;
+    }
+
+    this.controls.update();
   }
 
   dispose(): void {
-    this.plaqueTexture?.dispose();
-    this.posterTexture?.dispose();
-    this.particleTexture.dispose();
-    this.plaqueMaterial.dispose();
-    this.posterMaterial.dispose();
-    this.particleGeometry.dispose();
-    this.particleMaterial.dispose();
+    this.controls.removeEventListener("start", this.handleOrbitStart);
+    this.controls.removeEventListener("end", this.handleOrbitEnd);
+    this.controls.dispose();
+
+    this.defaultPhotoTexA.dispose();
+    this.defaultPhotoTexB.dispose();
+    this.customPhotoTexA?.dispose();
+    this.customPhotoTexB?.dispose();
+    this.photoMatA.dispose();
+    this.photoMatB.dispose();
     this.materials.dispose();
+
     this.scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
         obj.geometry?.dispose();

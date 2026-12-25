@@ -13,8 +13,8 @@ export function InviteQrCard({
     return renderSVG(invitationUrl, {
       ecc: "M",
       border: 2,
-      blackColor: "#15171D",
-      whiteColor: "#F4EFE6",
+      blackColor: "#0A0B0E",
+      whiteColor: "#F1EFEA",
     });
   }, [invitationUrl]);
 
@@ -28,7 +28,7 @@ export function InviteQrCard({
       canvas.height = 512;
       const ctx = canvas.getContext("2d");
       if (ctx) {
-        ctx.fillStyle = "#F4EFE6";
+        ctx.fillStyle = "#F1EFEA";
         ctx.fillRect(0, 0, 512, 512);
         ctx.drawImage(img, 24, 24, 464, 464);
         const link = document.createElement("a");
@@ -50,9 +50,9 @@ export function InviteQrCard({
       />
       <div className="qr-invite-meta">
         <strong>Scannable Invitation QR</strong>
-        <span>Shares public invitation link only — zero owner credentials included.</span>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={handleDownloadQrPng}>
-          <Download size={14} />
+        <span>Shares public invite only — zero owner credentials included.</span>
+        <button type="button" className="btn-hairline btn-sm" onClick={handleDownloadQrPng}>
+          <Download size={13} strokeWidth={1.5} />
           <span>Download QR (PNG)</span>
         </button>
       </div>

@@ -1,174 +1,245 @@
 import * as THREE from "three";
 import type { CapsuleCustomization } from "../../shared/customization";
+import {
+  createFloorFalloffTexture,
+  createKnurlBumpTexture,
+  createLetterTexture,
+} from "./textures";
 
 export type CapsuleMaterialKey = CapsuleCustomization["material"];
-export type PlatformKey = CapsuleCustomization["environment"]["platform"];
 
-export interface CapsuleMaterialBank {
+export interface PrecisionMaterialBank {
   primary: Record<CapsuleMaterialKey, THREE.MeshPhysicalMaterial>;
-  trimGold: THREE.MeshPhysicalMaterial;
-  trimSilver: THREE.MeshPhysicalMaterial;
-  innerGlow: THREE.MeshStandardMaterial;
-  platforms: Record<Exclude<PlatformKey, "none">, THREE.MeshStandardMaterial>;
+  knurledCollar: THREE.MeshPhysicalMaterial;
+  titaniumLip: THREE.MeshPhysicalMaterial;
+  chamber01Glass: THREE.MeshPhysicalMaterial;
+  chamber02SmokedGlass: THREE.MeshPhysicalMaterial;
+  chamber03Quartz: THREE.MeshPhysicalMaterial;
+  spineMetal: THREE.MeshStandardMaterial;
+  bonePaper: THREE.MeshStandardMaterial;
+  letterPaper: THREE.MeshStandardMaterial;
+  wishScrollPaper: THREE.MeshStandardMaterial;
+  vermilionWax: THREE.MeshPhysicalMaterial;
+  wishFilament: THREE.MeshStandardMaterial;
+  studioFloor: THREE.MeshStandardMaterial;
+  shadowCatcher: THREE.ShadowMaterial;
+  hitProxy: THREE.MeshBasicMaterial;
   dispose: () => void;
 }
 
-export function createCapsuleMaterialBank(): CapsuleMaterialBank {
+export function createPrecisionMaterialBank(isSoftwareGpu = false): PrecisionMaterialBank {
+  const knurlBump = createKnurlBumpTexture();
+  const letterTex = createLetterTexture();
+  const floorAlpha = createFloorFalloffTexture();
+
   const primary: Record<CapsuleMaterialKey, THREE.MeshPhysicalMaterial> = {
-    gold: new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color("#D4AE61"),
-      metalness: 0.92,
-      roughness: 0.22,
-      clearcoat: 0.35,
-      clearcoatRoughness: 0.18,
+    charcoal: new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color("#1F2126"),
+      metalness: 0.72,
+      roughness: 0.38,
+      clearcoat: 0.14,
+      clearcoatRoughness: 0.32,
     }),
     silver: new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color("#C7CCD6"),
-      metalness: 0.9,
-      roughness: 0.24,
-      clearcoat: 0.28,
-      clearcoatRoughness: 0.2,
+      color: new THREE.Color("#C4C2BA"),
+      metalness: 0.85,
+      roughness: 0.28,
+      clearcoat: 0.18,
+      clearcoatRoughness: 0.24,
     }),
-    charcoal: new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color("#1E222B"),
-      metalness: 0.45,
-      roughness: 0.48,
-      clearcoat: 0.15,
+    gold: new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color("#BFA26B"),
+      metalness: 0.82,
+      roughness: 0.3,
+      clearcoat: 0.16,
+      clearcoatRoughness: 0.26,
     }),
-    // Single-pass physical clearcoat glass (avoids costly full-scene transmission double-render passes)
-    glass: new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color("#F4EFE3"),
-      metalness: 0.08,
-      roughness: 0.07,
-      transparent: true,
-      opacity: 0.36,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.06,
-      envMapIntensity: 1.85,
-      depthWrite: false,
+    pine: new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color("#22322B"),
+      metalness: 0.68,
+      roughness: 0.36,
+      clearcoat: 0.22,
+      clearcoatRoughness: 0.26,
     }),
     ceramic: new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color("#EFE8DA"),
+      color: new THREE.Color("#E4E0D6"),
       metalness: 0.04,
-      roughness: 0.32,
-      clearcoat: 0.48,
-      clearcoatRoughness: 0.2,
+      roughness: 0.36,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.22,
+    }),
+    glass: new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color("#D4D7DF"),
+      metalness: 0.1,
+      roughness: 0.1,
+      transparent: true,
+      opacity: 0.5,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.06,
     }),
   };
 
-  const trimGold = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color("#DFBF7D"),
-    metalness: 0.94,
-    roughness: 0.2,
-    clearcoat: 0.3,
+  const knurledCollar = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color("#1C1E23"),
+    metalness: 0.74,
+    roughness: 0.42,
+    bumpMap: knurlBump,
+    bumpScale: 0.012,
+    clearcoat: 0.1,
   });
 
-  const trimSilver = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color("#B8BDC7"),
-    metalness: 0.88,
-    roughness: 0.26,
+  const titaniumLip = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color("#C9C6BE"),
+    metalness: 0.85,
+    roughness: 0.28,
+    clearcoat: 0.16,
+    clearcoatRoughness: 0.22,
   });
 
-  const innerGlow = new THREE.MeshStandardMaterial({
-    color: new THREE.Color("#F6DFA8"),
-    emissive: new THREE.Color("#C89B45"),
-    emissiveIntensity: 1.25,
+  const chamber01Glass = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color("#F6F6F8"),
+    metalness: 0.0,
+    roughness: 0.05,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    envMapIntensity: 1.5,
+    transparent: true,
+    ...(isSoftwareGpu
+      ? { opacity: 0.24, depthWrite: false }
+      : {
+          transmission: 0.86,
+          ior: 1.48,
+          thickness: 0.18,
+          attenuationColor: new THREE.Color("#E9ECEF"),
+          attenuationDistance: 1.8,
+        }),
+  });
+
+  const chamber02SmokedGlass = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color("#282B33"),
+    metalness: 0.04,
+    roughness: 0.08,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
+    envMapIntensity: 1.35,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+  });
+
+  const chamber03Quartz = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color("#DFDDD5"),
+    metalness: 0.0,
+    roughness: 0.28,
+    clearcoat: 0.7,
+    clearcoatRoughness: 0.18,
+    envMapIntensity: 1.1,
+    transparent: true,
+    opacity: 0.36,
+    depthWrite: false,
+  });
+
+  const spineMetal = new THREE.MeshStandardMaterial({
+    color: new THREE.Color("#B4B1A9"),
+    metalness: 0.84,
+    roughness: 0.3,
+  });
+
+  const bonePaper = new THREE.MeshStandardMaterial({
+    color: new THREE.Color("#EDE9DF"),
+    roughness: 0.88,
+    metalness: 0.0,
+  });
+
+  const letterPaper = new THREE.MeshStandardMaterial({
+    map: letterTex,
+    roughness: 0.88,
+    metalness: 0.0,
+  });
+
+  const wishScrollPaper = new THREE.MeshStandardMaterial({
+    color: new THREE.Color("#EFECE3"),
+    roughness: 0.78,
+    metalness: 0.0,
+    transparent: true,
+    opacity: 0.92,
+  });
+
+  const vermilionWax = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color("#D95D39"),
+    emissive: new THREE.Color("#D95D39"),
+    emissiveIntensity: 0.08,
+    roughness: 0.24,
+    metalness: 0.04,
+    clearcoat: 0.68,
+    clearcoatRoughness: 0.18,
+  });
+
+  const wishFilament = new THREE.MeshStandardMaterial({
+    color: new THREE.Color("#F5C37C"),
+    emissive: new THREE.Color("#E89B45"),
+    emissiveIntensity: 1.4,
     roughness: 0.25,
-    metalness: 0.2,
+    metalness: 0.1,
   });
 
-  const platforms: Record<Exclude<PlatformKey, "none">, THREE.MeshStandardMaterial> = {
-    obsidian_plinth: new THREE.MeshStandardMaterial({
-      color: new THREE.Color("#13161D"),
-      metalness: 0.35,
-      roughness: 0.62,
-    }),
-    brushed_brass: new THREE.MeshStandardMaterial({
-      color: new THREE.Color("#8D6E33"),
-      metalness: 0.85,
-      roughness: 0.32,
-    }),
-    ivory_marble: new THREE.MeshStandardMaterial({
-      color: new THREE.Color("#E8DFCF"),
-      metalness: 0.05,
-      roughness: 0.42,
-    }),
-  };
+  const studioFloor = new THREE.MeshStandardMaterial({
+    color: new THREE.Color("#050608"),
+    roughness: 0.78,
+    metalness: 0.08,
+    envMapIntensity: 0.4,
+    alphaMap: floorAlpha,
+    transparent: true,
+    depthWrite: false,
+  });
+
+  const shadowCatcher = new THREE.ShadowMaterial({
+    color: new THREE.Color("#000000"),
+    opacity: 0.68,
+  });
+
+  const hitProxy = new THREE.MeshBasicMaterial({
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    colorWrite: false,
+  });
 
   return {
     primary,
-    trimGold,
-    trimSilver,
-    innerGlow,
-    platforms,
+    knurledCollar,
+    titaniumLip,
+    chamber01Glass,
+    chamber02SmokedGlass,
+    chamber03Quartz,
+    spineMetal,
+    bonePaper,
+    letterPaper,
+    wishScrollPaper,
+    vermilionWax,
+    wishFilament,
+    studioFloor,
+    shadowCatcher,
+    hitProxy,
     dispose: () => {
+      knurlBump.dispose();
+      letterTex.dispose();
+      floorAlpha.dispose();
       Object.values(primary).forEach((m) => m.dispose());
-      trimGold.dispose();
-      trimSilver.dispose();
-      innerGlow.dispose();
-      Object.values(platforms).forEach((m) => m.dispose());
+      knurledCollar.dispose();
+      titaniumLip.dispose();
+      chamber01Glass.dispose();
+      chamber02SmokedGlass.dispose();
+      chamber03Quartz.dispose();
+      spineMetal.dispose();
+      bonePaper.dispose();
+      letterPaper.dispose();
+      wishScrollPaper.dispose();
+      vermilionWax.dispose();
+      wishFilament.dispose();
+      studioFloor.dispose();
+      shadowCatcher.dispose();
+      hitProxy.dispose();
     },
   };
-}
-
-export function createPlaqueTexture(
-  headline: string,
-  subline: string,
-  yearText: string,
-): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 192;
-  const ctx = canvas.getContext("2d");
-
-  if (ctx) {
-    ctx.fillStyle = "#12151C";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    ctx.strokeStyle = "#C8A25A";
-    ctx.lineWidth = 4;
-    ctx.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
-
-    ctx.strokeStyle = "rgba(200, 162, 90, 0.35)";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(18, 18, canvas.width - 36, canvas.height - 36);
-
-    ctx.fillStyle = "#DFBF7D";
-    ctx.font = "600 18px ui-monospace, Menlo, monospace";
-    ctx.textAlign = "center";
-    ctx.fillText(yearText || "2026 -> 2027", canvas.width / 2, 54);
-
-    ctx.fillStyle = "#F5F0E7";
-    ctx.font = "600 32px Georgia, serif";
-    ctx.fillText((headline || "Time Capsule").slice(0, 26), canvas.width / 2, 104);
-
-    ctx.fillStyle = "#B8BDC7";
-    ctx.font = "400 18px system-ui, -apple-system, sans-serif";
-    ctx.fillText((subline || "").slice(0, 42), canvas.width / 2, 146);
-  }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  texture.needsUpdate = true;
-  return texture;
-}
-
-export function createSoftSparkTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = 64;
-  canvas.height = 64;
-  const ctx = canvas.getContext("2d");
-  if (ctx) {
-    const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
-    grad.addColorStop(0, "rgba(255, 245, 214, 1)");
-    grad.addColorStop(0.35, "rgba(224, 194, 132, 0.72)");
-    grad.addColorStop(1, "rgba(224, 194, 132, 0)");
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 64, 64);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
 }

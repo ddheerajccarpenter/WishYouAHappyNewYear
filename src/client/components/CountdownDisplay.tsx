@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
-import { Lock, Sun } from "lucide-react";
-import { RELEASE_DISPLAY_LABEL } from "../../shared/constants";
 import { computeCountdown, type CountdownSnapshot } from "../lib/countdown";
 
 export function CountdownDisplay({
   unlockAt,
   serverTimeMs,
+  variant = "horological",
   compact = false,
   onReached,
 }: {
   unlockAt: string;
   serverTimeMs?: number;
+  variant?: "horological" | "compact";
   compact?: boolean;
   onReached?: () => void;
 }) {
@@ -33,43 +33,40 @@ export function CountdownDisplay({
   }, [unlockAt, clockOffset, onReached]);
 
   const pad = (n: number) => String(n).padStart(2, "0");
+  const mode = compact ? "compact" : variant;
 
   if (snapshot.isReached) {
     return (
-      <div className={`countdown-unlocked lg-surface ${compact ? "countdown-unlocked--compact" : ""}`}>
-        <Sun size={15} strokeWidth={1.6} />
-        <span>Unlocked · {RELEASE_DISPLAY_LABEL}</span>
+      <div className={mode === "horological" ? "horology-readout" : "countdown-compact-line"} aria-live="polite">
+        <span className="horology-time">
+          <span className="vermilion-dot is-static" aria-hidden="true" />
+          <span>UNLOCKED · 00D : 00H : 00M : 00S</span>
+        </span>
+        {mode === "horological" && (
+          <span className="horology-caption">RELEASED JAN 01 · 00:00 IST</span>
+        )}
+      </div>
+    );
+  }
+
+  const line = `${pad(snapshot.days)}D : ${pad(snapshot.hours)}H : ${pad(snapshot.minutes)}M : ${pad(snapshot.seconds)}S`;
+
+  if (mode === "compact") {
+    return (
+      <div className="countdown-compact-line" aria-live="polite">
+        <span className="vermilion-dot" aria-hidden="true" />
+        <span className="mono-num">{line}</span>
       </div>
     );
   }
 
   return (
-    <div className={`countdown-block lg-surface ${compact ? "countdown-block--compact" : ""}`}>
-      <div className="countdown-eyebrow">
-        <Lock size={13} strokeWidth={1.6} />
-        <span>Unlocks {RELEASE_DISPLAY_LABEL}</span>
+    <div className="horology-readout" aria-live="polite">
+      <div className="horology-time">
+        <span className="vermilion-dot" aria-hidden="true" />
+        <span className="mono-num">{line}</span>
       </div>
-      <div className="countdown-grid" aria-live="polite">
-        <div className="countdown-unit">
-          <span className="countdown-digit">{pad(snapshot.days)}</span>
-          <span className="countdown-label">Days</span>
-        </div>
-        <span className="countdown-sep" aria-hidden="true">:</span>
-        <div className="countdown-unit">
-          <span className="countdown-digit">{pad(snapshot.hours)}</span>
-          <span className="countdown-label">Hours</span>
-        </div>
-        <span className="countdown-sep" aria-hidden="true">:</span>
-        <div className="countdown-unit">
-          <span className="countdown-digit">{pad(snapshot.minutes)}</span>
-          <span className="countdown-label">Mins</span>
-        </div>
-        <span className="countdown-sep" aria-hidden="true">:</span>
-        <div className="countdown-unit">
-          <span className="countdown-digit">{pad(snapshot.seconds)}</span>
-          <span className="countdown-label">Secs</span>
-        </div>
-      </div>
+      <span className="horology-caption">UNLOCKS JAN 01 · 00:00 IST</span>
     </div>
   );
 }
