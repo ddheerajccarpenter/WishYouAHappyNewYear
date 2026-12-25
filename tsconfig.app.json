@@ -15,7 +15,10 @@
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "noFallthroughCasesInSwitch": true
+    "noFallthroughCasesInSwitch": true,
+    "paths": {
+      "@/*": ["./src/*"]
+    }
   },
-  "include": ["src/client", "src/shared", "src/vite-env.d.ts"]
+  "include": ["src/client", "src/components", "src/shared", "src/vite-env.d.ts"]
 }

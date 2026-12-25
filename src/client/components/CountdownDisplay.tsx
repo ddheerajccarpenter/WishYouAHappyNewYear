@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { computeCountdown, type CountdownSnapshot } from "../lib/countdown";
 
 export function CountdownDisplay({
@@ -18,6 +18,8 @@ export function CountdownDisplay({
   const [snapshot, setSnapshot] = useState<CountdownSnapshot>(() =>
     computeCountdown(unlockAt, clockOffset),
   );
+  const [popoverOpen, setPopoverOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const update = () => {
@@ -32,24 +34,29 @@ export function CountdownDisplay({
     return () => window.clearInterval(timer);
   }, [unlockAt, clockOffset, onReached]);
 
+  useEffect(() => {
+    if (!popoverOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setPopoverOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPopoverOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [popoverOpen]);
+
   const pad = (n: number) => String(n).padStart(2, "0");
   const mode = compact ? "compact" : variant;
-
-  if (snapshot.isReached) {
-    return (
-      <div className={mode === "horological" ? "horology-readout" : "countdown-compact-line"} aria-live="polite">
-        <span className="horology-time">
-          <span className="vermilion-dot is-static" aria-hidden="true" />
-          <span>UNLOCKED · 00D : 00H : 00M : 00S</span>
-        </span>
-        {mode === "horological" && (
-          <span className="horology-caption">RELEASED JAN 01 · 00:00 IST</span>
-        )}
-      </div>
-    );
-  }
-
-  const line = `${pad(snapshot.days)}D : ${pad(snapshot.hours)}H : ${pad(snapshot.minutes)}M : ${pad(snapshot.seconds)}S`;
+  const line = snapshot.isReached
+    ? "00d 00h 00m 00s"
+    : `${pad(snapshot.days)}d ${pad(snapshot.hours)}h ${pad(snapshot.minutes)}m ${pad(snapshot.seconds)}s`;
 
   if (mode === "compact") {
     return (
@@ -61,12 +68,26 @@ export function CountdownDisplay({
   }
 
   return (
-    <div className="horology-readout" aria-live="polite">
-      <div className="horology-time">
-        <span className="vermilion-dot" aria-hidden="true" />
+    <div ref={wrapRef} className="horology-readout-wrap">
+      <button
+        type="button"
+        className="horology-trigger"
+        onClick={() => setPopoverOpen((v) => !v)}
+        aria-expanded={popoverOpen}
+        aria-label={`Time until unlock: ${line}. Toggle unlock date details.`}
+      >
+        <span
+          className={`vermilion-dot ${snapshot.isReached ? "is-static" : ""}`}
+          aria-hidden="true"
+        />
         <span className="mono-num">{line}</span>
-      </div>
-      <span className="horology-caption">UNLOCKS JAN 01 · 00:00 IST</span>
+      </button>
+
+      {popoverOpen && (
+        <div className="horology-popover" role="status">
+          Jan 1, 2027 · 00:00 IST
+        </div>
+      )}
     </div>
   );
 }

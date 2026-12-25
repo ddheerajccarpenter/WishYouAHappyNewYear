@@ -6,7 +6,11 @@ import {
   type ChamberIndex,
   type LiveCapsuleBindings,
 } from "./capsuleScene";
-import { createStudioSoftboxPMREM } from "./studioEnvironment";
+import {
+  createStudioSoftboxPMREM,
+  type StudioLightingRigKey,
+} from "./studioEnvironment";
+import { StudioAtmosphere } from "../components/StudioAtmosphere";
 
 export interface PerformanceMetrics {
   fps: number;
@@ -16,15 +20,25 @@ export interface PerformanceMetrics {
   webglSupported: boolean;
 }
 
+const RIG_ORDER: StudioLightingRigKey[] = ["obsidian", "titanium", "tungsten"];
+
 interface ThreeStageContextValue {
   metrics: PerformanceMetrics;
   reducedMotion: boolean;
   motionEnabled: boolean;
   setMotionEnabled: (enabled: boolean) => void;
+  explodeProgress: number;
+  setExplodeProgress: (progress: number) => void;
   exploded: boolean;
   setExploded: (exploded: boolean) => void;
   activeChamber: ChamberIndex | null;
   setActiveChamber: (chamber: ChamberIndex | null) => void;
+  lightingRig: StudioLightingRigKey;
+  setLightingRig: (rig: StudioLightingRigKey) => void;
+  cycleLightingRig: () => void;
+  autoOrbit: boolean;
+  setAutoOrbit: (autoOrbit: boolean) => void;
+  resetView: () => void;
   setCapsuleCustomization: (customization: CapsuleCustomization, isUnlocked?: boolean) => void;
   setLiveBindings: (bindings: LiveCapsuleBindings) => void;
   triggerSealSequence: () => void;
@@ -79,8 +93,10 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
   const [motionEnabled, setMotionEnabledState] = useState<boolean>(() =>
     typeof window !== "undefined" ? readStoredMotion() : true,
   );
-  const [exploded, setExplodedState] = useState<boolean>(false);
+  const [explodeProgress, setExplodeProgressState] = useState<number>(0);
   const [activeChamber, setActiveChamberState] = useState<ChamberIndex | null>(null);
+  const [lightingRig, setLightingRigState] = useState<StudioLightingRigKey>("obsidian");
+  const [autoOrbit, setAutoOrbitState] = useState<boolean>(true);
 
   const [metrics, setMetrics] = useState<PerformanceMetrics>({
     fps: 60,
@@ -90,18 +106,24 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     webglSupported,
   });
 
-  const explodedRef = useRef(exploded);
-  explodedRef.current = exploded;
+  const explodeRef = useRef(explodeProgress);
+  explodeRef.current = explodeProgress;
   const activeChamberRef = useRef(activeChamber);
   activeChamberRef.current = activeChamber;
+  const lightingRigRef = useRef(lightingRig);
+  lightingRigRef.current = lightingRig;
+  const autoOrbitRef = useRef(autoOrbit);
+  autoOrbitRef.current = autoOrbit;
   const effectiveMotionRef = useRef(motionEnabled && !reducedMotion);
   effectiveMotionRef.current = motionEnabled && !reducedMotion;
 
   const syncRigConfig = useCallback(() => {
     rigRef.current?.applyConfig({
       customization: customizationRef.current,
-      exploded: explodedRef.current,
+      explodeProgress: explodeRef.current,
       activeChamber: activeChamberRef.current,
+      lightingRig: lightingRigRef.current,
+      autoOrbit: autoOrbitRef.current,
       isUnlocked: unlockedRef.current,
     });
   }, []);
@@ -115,10 +137,25 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     }
   }, []);
 
+  const setExplodeProgress = useCallback(
+    (progress: number) => {
+      const clamped = Math.min(1, Math.max(0, progress));
+      explodeRef.current = clamped;
+      setExplodeProgressState(clamped);
+      if (clamped < 0.05 && activeChamberRef.current !== null) {
+        activeChamberRef.current = null;
+        setActiveChamberState(null);
+      }
+      syncRigConfig();
+    },
+    [syncRigConfig],
+  );
+
   const setExploded = useCallback(
     (next: boolean) => {
-      explodedRef.current = next;
-      setExplodedState(next);
+      const val = next ? 1 : 0;
+      explodeRef.current = val;
+      setExplodeProgressState(val);
       if (!next) {
         activeChamberRef.current = null;
         setActiveChamberState(null);
@@ -132,14 +169,54 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     (chamber: ChamberIndex | null) => {
       activeChamberRef.current = chamber;
       setActiveChamberState(chamber);
-      if (chamber !== null && !explodedRef.current) {
-        explodedRef.current = true;
-        setExplodedState(true);
+      if (chamber !== null && explodeRef.current < 0.85) {
+        explodeRef.current = 1;
+        setExplodeProgressState(1);
+      } else if (chamber === null && explodeRef.current > 0) {
+        explodeRef.current = 0;
+        setExplodeProgressState(0);
       }
       syncRigConfig();
     },
     [syncRigConfig],
   );
+
+  const setLightingRig = useCallback(
+    (rig: StudioLightingRigKey) => {
+      lightingRigRef.current = rig;
+      setLightingRigState(rig);
+      syncRigConfig();
+    },
+    [syncRigConfig],
+  );
+
+  const cycleLightingRig = useCallback(() => {
+    const idx = RIG_ORDER.indexOf(lightingRigRef.current);
+    const next = RIG_ORDER[(idx + 1) % RIG_ORDER.length];
+    lightingRigRef.current = next;
+    setLightingRigState(next);
+    syncRigConfig();
+  }, [syncRigConfig]);
+
+  const setAutoOrbit = useCallback(
+    (next: boolean) => {
+      autoOrbitRef.current = next;
+      setAutoOrbitState(next);
+      syncRigConfig();
+    },
+    [syncRigConfig],
+  );
+
+  const resetView = useCallback(() => {
+    activeChamberRef.current = null;
+    setActiveChamberState(null);
+    explodeRef.current = 0;
+    setExplodeProgressState(0);
+    autoOrbitRef.current = true;
+    setAutoOrbitState(true);
+    syncRigConfig();
+    rigRef.current?.resetView();
+  }, [syncRigConfig]);
 
   const setCapsuleCustomization = useCallback(
     (customization: CapsuleCustomization, isUnlocked = false) => {
@@ -156,9 +233,9 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   const triggerSealSequence = useCallback(() => {
-    explodedRef.current = false;
+    explodeRef.current = 0;
     activeChamberRef.current = null;
-    setExplodedState(false);
+    setExplodeProgressState(0);
     setActiveChamberState(null);
     rigRef.current?.triggerSealSequence();
   }, []);
@@ -182,7 +259,7 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const dprCap = Math.min(window.devicePixelRatio || 1, 2);
+    const dprCap = Math.min(window.devicePixelRatio || 1, 1.75);
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
@@ -206,20 +283,22 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.toneMappingExposure = 1.15;
+    renderer.shadowMap.enabled = false;
     renderer.setClearColor(0x000000, 0);
+    renderer.setClearAlpha(0);
 
     const envTarget = createStudioSoftboxPMREM(renderer);
 
-    const rig = new PrecisionCapsuleRig(canvas, isSoftwareGpu);
+    const rig = new PrecisionCapsuleRig(canvas);
     rig.scene.environment = envTarget.texture;
-    rig.scene.environmentIntensity = 1.05;
+    rig.scene.environmentIntensity = 1.08;
     rig.applyConfig({
       customization: customizationRef.current,
-      exploded: explodedRef.current,
+      explodeProgress: explodeRef.current,
       activeChamber: activeChamberRef.current,
+      lightingRig: lightingRigRef.current,
+      autoOrbit: autoOrbitRef.current,
       isUnlocked: unlockedRef.current,
     });
     rig.setLiveBindings(bindingsRef.current);
@@ -229,6 +308,12 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     let pointerDownX = 0;
     let pointerDownY = 0;
     let isPointerDown = false;
+
+    const onWindowPointerMove = (e: PointerEvent) => {
+      const nx = (e.clientX / Math.max(window.innerWidth, 1)) * 2 - 1;
+      const ny = (e.clientY / Math.max(window.innerHeight, 1)) * 2 - 1;
+      rig.setPointerParallax(nx, ny);
+    };
 
     const onPointerDown = (e: PointerEvent) => {
       isPointerDown = true;
@@ -249,13 +334,20 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
       if (dist < 6) {
         const { hit, chamber } = rig.raycastCapsule(e.clientX, e.clientY);
         if (hit) {
-          if (!explodedRef.current) {
-            setExploded(true);
-            if (chamber) setActiveChamber(chamber);
+          if (explodeRef.current < 0.3) {
+            explodeRef.current = 1;
+            setExplodeProgressState(1);
+            if (chamber) {
+              activeChamberRef.current = chamber;
+              setActiveChamberState(chamber);
+            }
+            syncRigConfig();
           } else if (chamber && activeChamberRef.current !== chamber) {
-            setActiveChamber(chamber);
+            activeChamberRef.current = chamber;
+            setActiveChamberState(chamber);
+            syncRigConfig();
           } else {
-            setExploded(false);
+            resetView();
           }
         }
       }
@@ -275,6 +367,7 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
       rig.updateViewportSize(w, h, drawerOpenRef.current);
     };
 
+    window.addEventListener("pointermove", onWindowPointerMove, { passive: true });
     canvas.addEventListener("pointerdown", onPointerDown, { passive: true });
     canvas.addEventListener("pointermove", onPointerMove, { passive: true });
     canvas.addEventListener("pointerup", onPointerUp, { passive: true });
@@ -359,6 +452,7 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     return () => {
       cancelled = true;
       if (rafId !== 0) cancelAnimationFrame(rafId);
+      window.removeEventListener("pointermove", onWindowPointerMove);
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", onPointerUp);
@@ -371,7 +465,7 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
       envTarget.dispose();
       renderer.dispose();
     };
-  }, [webglSupported, setExploded, setActiveChamber]);
+  }, [webglSupported, syncRigConfig, resetView]);
 
   const value = useMemo<ThreeStageContextValue>(
     () => ({
@@ -379,10 +473,18 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
       reducedMotion,
       motionEnabled,
       setMotionEnabled,
-      exploded,
+      explodeProgress,
+      setExplodeProgress,
+      exploded: explodeProgress > 0.35,
       setExploded,
       activeChamber,
       setActiveChamber,
+      lightingRig,
+      setLightingRig,
+      cycleLightingRig,
+      autoOrbit,
+      setAutoOrbit,
+      resetView,
       setCapsuleCustomization,
       setLiveBindings,
       triggerSealSequence,
@@ -393,10 +495,17 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
       reducedMotion,
       motionEnabled,
       setMotionEnabled,
-      exploded,
+      explodeProgress,
+      setExplodeProgress,
       setExploded,
       activeChamber,
       setActiveChamber,
+      lightingRig,
+      setLightingRig,
+      cycleLightingRig,
+      autoOrbit,
+      setAutoOrbit,
+      resetView,
       setCapsuleCustomization,
       setLiveBindings,
       triggerSealSequence,
@@ -406,11 +515,13 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
 
   return (
     <ThreeStageContext.Provider value={value}>
+      <StudioAtmosphere lightingRig={lightingRig} />
       {webglSupported && (
         <canvas
           ref={canvasRef}
-          aria-label="Interactive 3D 2027 Precision Time Capsule"
+          aria-label="Interactive 3D 2027 Capsule"
           className="stage-webgl-canvas"
+          onDoubleClick={resetView}
           style={{
             position: "fixed",
             inset: 0,

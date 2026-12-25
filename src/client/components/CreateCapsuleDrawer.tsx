@@ -9,6 +9,8 @@ import {
   Loader2,
   Trash2,
 } from "lucide-react";
+import { GlassSlideToConfirm } from "@/components/liquid-glass/glass-slide-to-confirm";
+import { GlassSurfaceProvider } from "@/components/liquid-glass/glass-surface";
 import { CANONICAL_URL, LIMITS, RELEASE_DISPLAY_LABEL } from "../../shared/constants";
 import type { CapsuleType, CreateCapsuleResponse, EnvelopeStyle, StarTone } from "../../shared/contracts";
 import { DEFAULT_CUSTOMIZATION, type CapsuleCustomization } from "../../shared/customization";
@@ -197,7 +199,7 @@ export function CreateCapsuleDrawer({
     setError(null);
     if (!validateStep0()) {
       setStep(0);
-      return;
+      throw new Error("Missing creator or recipient details.");
     }
 
     setSubmitting(true);
@@ -260,13 +262,15 @@ export function CreateCapsuleDrawer({
         createdAt: result.capsule.createdAt,
       });
 
+      await new Promise((resolve) => window.setTimeout(resolve, 340));
       setCreated(result);
     } catch (err) {
-      setError(
+      const msg =
         err instanceof ApiError
           ? err.message
-          : "Could not seal your capsule right now. Check connection and retry.",
-      );
+          : "Could not seal your capsule right now. Check connection and retry.";
+      setError(msg);
+      throw err;
     } finally {
       setSubmitting(false);
     }
@@ -744,6 +748,23 @@ export function CreateCapsuleDrawer({
             </p>
           )}
 
+          {step === 4 && (
+            <GlassSurfaceProvider surface="hybrid">
+              <div className="wizard-slide-wrap">
+                <GlassSlideToConfirm
+                  size="md"
+                  pendingLabel="Sealing"
+                  successLabel="Sealed"
+                  errorLabel="Try again"
+                  fillClassName="bg-[#D95D39] text-[#F1EFEA]"
+                  onConfirm={handleSealCapsule}
+                >
+                  Slide to seal until 2027
+                </GlassSlideToConfirm>
+              </div>
+            </GlassSurfaceProvider>
+          )}
+
           <div className="wizard-nav">
             <button
               type="button"
@@ -757,7 +778,7 @@ export function CreateCapsuleDrawer({
               ← Back
             </button>
 
-            {step < STEPS.length - 1 ? (
+            {step < STEPS.length - 1 && (
               <button type="button" className="btn-bone" onClick={handleNext}>
                 {step >= 1 &&
                 ((step === 1 && stagedPhotos.length === 0) ||
@@ -765,15 +786,6 @@ export function CreateCapsuleDrawer({
                   (step === 3 && !wishText.trim()))
                   ? "Skip / Continue →"
                   : "Continue →"}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn-bone"
-                disabled={submitting}
-                onClick={handleSealCapsule}
-              >
-                {submitting ? "Sealing..." : "Seal Capsule →"}
               </button>
             )}
           </div>

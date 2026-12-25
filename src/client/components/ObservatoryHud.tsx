@@ -1,211 +1,386 @@
 import React from "react";
+import { GlassActionButton } from "@/components/liquid-glass/glass-action-button";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
+import {
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+} from "@/components/liquid-glass/glass-button-group";
+import { GlassSurfaceProvider } from "@/components/liquid-glass/glass-surface";
+import { GlassTabBar, GlassTabBarPanel } from "@/components/liquid-glass/glass-tab-bar";
+import { RangeSlider } from "@/components/liquid-glass/controls/RangeSlider";
 import { RELEASE_AT_ISO } from "../../shared/constants";
 import type { ChamberIndex } from "../three/capsuleScene";
 import { useThreeStage } from "../three/ThreeStageProvider";
 import { CountdownDisplay } from "./CountdownDisplay";
 
-const CHAMBERS: Array<{
-  id: ChamberIndex;
-  code: string;
-  label: string;
-  caption: string;
-}> = [
-  {
-    id: 1,
-    code: "01",
-    label: "Memory Slide",
-    caption: "Two matte 2026 photographic prints clipped to the brushed spine.",
-  },
-  {
-    id: 2,
-    code: "02",
-    label: "Sealed Note",
-    caption: "Folded bone-paper letter sealed with vermilion wax.",
-  },
-  {
-    id: 3,
-    code: "03",
-    label: "Wish Core",
-    caption: "Rolled paper wish scroll glowing softly inside frosted quartz.",
-  },
-];
+type DockTabValue = "all" | "photos" | "note" | "wish";
+
+const TAB_TO_CHAMBER: Record<DockTabValue, ChamberIndex | null> = {
+  all: null,
+  photos: 1,
+  note: 2,
+  wish: 3,
+};
+
+function chamberToTab(ch: ChamberIndex | null): DockTabValue {
+  if (ch === 1) return "photos";
+  if (ch === 2) return "note";
+  if (ch === 3) return "wish";
+  return "all";
+}
+
+function AllIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="7" y="3.5" width="10" height="4.5" rx="1.5" />
+      <rect x="7" y="9.75" width="10" height="4.5" rx="1" />
+      <rect x="7" y="16" width="10" height="4.5" rx="1.5" />
+    </svg>
+  );
+}
+
+function PhotosIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="4.5" y="4.5" width="15" height="15" rx="2" />
+      <path d="m7.5 15.5 3.5-3.5 3 2.5 2.5-2 2 3" />
+      <circle cx="9" cy="9.2" r="1.1" />
+    </svg>
+  );
+}
+
+function NoteIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="4" y="6" width="16" height="12" rx="2" />
+      <path d="m4.5 7 7.5 5 7.5-5" />
+      <circle cx="12" cy="12.5" r="1.6" fill="#D95D39" stroke="none" />
+    </svg>
+  );
+}
+
+function WishIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 3.5v17" />
+      <path d="M8.5 7c2 1.8 5 1.8 7 0" />
+      <path d="M8.5 12c2 1.8 5 1.8 7 0" />
+      <path d="M8.5 17c2 1.8 5 1.8 7 0" />
+    </svg>
+  );
+}
+
+function ExplodeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 3v4M9.5 5.5 12 3l2.5 2.5" />
+      <path d="M6 10h12M6 14h12" />
+      <path d="M12 21v-4M9.5 18.5 12 21l2.5-2.5" />
+    </svg>
+  );
+}
+
+function CollapseIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 9V4M9.5 6.5 12 9l2.5-2.5" />
+      <path d="M6 12h12" />
+      <path d="M12 15v5M9.5 17.5 12 15l2.5 2.5" />
+    </svg>
+  );
+}
+
+function LightingRigIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 3v2M12 19v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M3 12h2M19 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+    </svg>
+  );
+}
+
+function OrbitResetIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M20 12a8 8 0 1 1-2.34-5.66" />
+      <path d="M20 4v4h-4" />
+    </svg>
+  );
+}
+
+function KeyIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="8" cy="14" r="4" />
+      <path d="M11.2 11.2 19.5 4.5M17.5 6.5l2 2" />
+    </svg>
+  );
+}
+
+function ClosedGlyph() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <rect x="8" y="4" width="8" height="16" rx="3" />
+      <line x1="8" y1="9.5" x2="16" y2="9.5" />
+      <line x1="8" y1="14.5" x2="16" y2="14.5" />
+    </svg>
+  );
+}
+
+function OpenGlyph() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <rect x="8" y="2.5" width="8" height="4" rx="1.5" />
+      <rect x="8" y="10" width="8" height="4" rx="1" />
+      <rect x="8" y="17.5" width="8" height="4" rx="1.5" />
+    </svg>
+  );
+}
 
 interface ObservatoryHudProps {
-  headline?: string;
-  supportingLine?: string;
-  editionStamp?: string;
+  anchorText?: string;
   unlockAt?: string;
   serverTimeMs?: number;
   onCountdownReached?: () => void;
   onWordmarkClick?: () => void;
   onPrimaryAction?: () => void;
+  onOpenAccess?: () => void;
   primaryLabel?: string;
-  onOpenWithCode?: () => void;
-  onRecoverCode?: () => void;
-  onChamberAction?: (chamberId: ChamberIndex) => void;
+  sealResetKey?: number;
   customActionSlot?: React.ReactNode;
-  hideBottomZones?: boolean;
+  hideControls?: boolean;
 }
 
 export function ObservatoryHud({
-  headline = "Some moments deserve to stay.",
-  supportingLine = "Seal two 2026 photos, a private note, and one wish until midnight.",
-  editionStamp = "EDITION 26→27 · NO ACCOUNT",
+  anchorText = "Some moments stay.",
   unlockAt = RELEASE_AT_ISO,
   serverTimeMs,
   onCountdownReached,
   onWordmarkClick,
   onPrimaryAction,
-  primaryLabel = "Seal a Capsule →",
-  onOpenWithCode,
-  onRecoverCode,
-  onChamberAction,
+  onOpenAccess,
+  primaryLabel = "Seal",
+  sealResetKey = 0,
   customActionSlot,
-  hideBottomZones = false,
+  hideControls = false,
 }: ObservatoryHudProps) {
   const {
     metrics,
-    reducedMotion,
-    motionEnabled,
-    setMotionEnabled,
+    explodeProgress,
+    setExplodeProgress,
     exploded,
     setExploded,
     activeChamber,
     setActiveChamber,
+    lightingRig,
+    cycleLightingRig,
+    autoOrbit,
+    setAutoOrbit,
+    resetView,
   } = useThreeStage();
 
-  const motionActive = motionEnabled && !reducedMotion;
-  const activeChamberMeta = CHAMBERS.find((c) => c.id === activeChamber) ?? null;
+  const tabValue = chamberToTab(activeChamber);
 
-  const inspectChamber = (id: ChamberIndex) => {
-    if (activeChamber === id && exploded) {
-      onChamberAction?.(id);
+  const handleTabChange = (next: DockTabValue) => {
+    const ch = TAB_TO_CHAMBER[next];
+    if (ch === null) {
+      resetView();
     } else {
-      setActiveChamber(id);
+      setActiveChamber(ch);
     }
   };
 
+  const tabItems = [
+    { value: "all" as const, label: "All", icon: <AllIcon /> },
+    { value: "photos" as const, label: "Photos", icon: <PhotosIcon /> },
+    { value: "note" as const, label: "Note", icon: <NoteIcon /> },
+    { value: "wish" as const, label: "Wish", icon: <WishIcon /> },
+  ];
+
   return (
-    <div className="observatory-hud">
-      {/* Top Bar: Top-Left Archival Mark + Top-Right Horological Countdown & Toggles */}
-      <div className="hud-top-row">
-        <div className="hud-top-left">
+    <GlassSurfaceProvider surface="hybrid">
+      <div className="observatory-hud">
+        {/* 1. Top Bar: Left minimal "2027" + dot | Right countdown + GlassButtonGroup */}
+        <header className="hud-top-row">
           <button
             type="button"
             className="archival-mark-btn"
             onClick={onWordmarkClick}
             aria-label="2027 Capsule home"
           >
-            <span className="archival-wordmark">2027 CAPSULE</span>
-            <span className="archival-edition">{editionStamp}</span>
+            <span className="archival-wordmark">2027</span>
+            <span className="vermilion-dot is-static" aria-hidden="true" />
           </button>
-        </div>
 
-        <div className="hud-top-right">
-          <CountdownDisplay
-            unlockAt={unlockAt}
-            serverTimeMs={serverTimeMs}
-            variant="horological"
-            onReached={onCountdownReached}
-          />
-          <div className="hud-utility-pair" role="group" aria-label="Stage controls">
-            <button
-              type="button"
-              className={`hud-utility-btn ${motionActive ? "is-active" : ""}`}
-              onClick={() => setMotionEnabled(!motionEnabled)}
-              disabled={reducedMotion || !metrics.webglSupported}
-              aria-pressed={motionActive}
-              aria-label={motionActive ? "Pause 3D motion" : "Resume 3D motion"}
-            >
-              3D
-            </button>
-            <button
-              type="button"
-              className={`hud-utility-btn ${exploded ? "is-active" : ""}`}
-              onClick={() => setExploded(!exploded)}
-              disabled={!metrics.webglSupported}
-              aria-pressed={exploded}
-              aria-label={exploded ? "Seal exploded capsule view" : "Explode capsule chambers"}
-            >
-              Explode
-            </button>
-          </div>
-        </div>
-      </div>
+          {!hideControls && (
+            <div className="hud-top-right">
+              <CountdownDisplay
+                unlockAt={unlockAt}
+                serverTimeMs={serverTimeMs}
+                variant="horological"
+                onReached={onCountdownReached}
+              />
 
-      {/* Static Non-WebGL Fallback */}
-      {!hideBottomZones && !metrics.webglSupported && (
-        <div className="hud-static-fallback" role="region" aria-label="Capsule overview">
-          <div className="static-chronometer">
-            <div className="static-cap" />
-            <div className="static-band">01</div>
-            <div className="static-band">
-              <span className="vermilion-dot is-static" />
-              02
+              <GlassButtonGroup
+                size="md"
+                material="tinted"
+                className="bg-[#12151C]/80 text-[#F1EFEA]"
+                aria-label="Stage controls"
+              >
+                <GlassButtonGroupItem
+                  aria-label={exploded ? "Collapse capsule" : "Explode capsule"}
+                  aria-pressed={exploded}
+                  disabled={!metrics.webglSupported}
+                  onClick={() => setExploded(!exploded)}
+                  title={exploded ? "Collapse capsule" : "Explode capsule"}
+                >
+                  {exploded ? <CollapseIcon /> : <ExplodeIcon />}
+                </GlassButtonGroupItem>
+
+                <GlassButtonGroupItem
+                  aria-label={`Cycle lighting rig (current: ${lightingRig})`}
+                  disabled={!metrics.webglSupported}
+                  onClick={cycleLightingRig}
+                  title={`Lighting: ${lightingRig}`}
+                >
+                  <LightingRigIcon />
+                </GlassButtonGroupItem>
+
+                <GlassButtonGroupItem
+                  aria-label={
+                    autoOrbit ? "Pause orbit and reset camera" : "Resume orbit and reset camera"
+                  }
+                  aria-pressed={autoOrbit}
+                  disabled={!metrics.webglSupported}
+                  onClick={() => {
+                    const next = !autoOrbit;
+                    setAutoOrbit(next);
+                    if (next) resetView();
+                  }}
+                  title={autoOrbit ? "Auto-orbit on (click to pause)" : "Reset view & resume orbit"}
+                >
+                  <OrbitResetIcon />
+                </GlassButtonGroupItem>
+              </GlassButtonGroup>
             </div>
-            <div className="static-band">03</div>
-            <div className="static-cap" />
+          )}
+        </header>
+
+        {/* Non-WebGL Static Fallback */}
+        {!hideControls && !metrics.webglSupported && (
+          <div className="hud-static-fallback" role="region" aria-label="Capsule silhouette">
+            <div className="static-chronometer">
+              <div className="static-cap" />
+              <div className="static-band">01</div>
+              <div className="static-band">
+                <span className="vermilion-dot is-static" />
+                02
+              </div>
+              <div className="static-band">03</div>
+              <div className="static-cap" />
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Bottom Row: Bottom-Left Editorial Anchor & Chamber Index + Bottom-Right Action Stack */}
-      {!hideBottomZones && (
-        <div className="hud-bottom-row">
-          <div className="hud-bottom-left">
-            <h1 className="editorial-headline">{headline}</h1>
-            <p className="editorial-subline">{supportingLine}</p>
+        {/* 2. Bottom-Left Minimal Poetic Anchor (Desktop only) */}
+        {!hideControls && (
+          <div className="hud-bottom-anchor" aria-hidden="false">
+            <h1 className="editorial-headline">{anchorText}</h1>
+          </div>
+        )}
 
-            <nav className="chamber-index" aria-label="Capsule chambers">
-              {CHAMBERS.map((ch) => {
-                const isActive = activeChamber === ch.id;
-                return (
-                  <button
-                    key={ch.id}
-                    type="button"
-                    className={`chamber-index-item ${isActive ? "is-active" : ""}`}
-                    onMouseEnter={() => setActiveChamber(ch.id)}
-                    onClick={() => inspectChamber(ch.id)}
-                    aria-pressed={isActive}
+        {/* 3. Bottom-Center Floating Tactile Liquid Glass Dock */}
+        {!hideControls && (
+          <div className="hud-bottom-dock">
+            <div
+              className="dock-scrubber-row"
+              role="group"
+              aria-label="Continuous explode control"
+            >
+              <span className="dock-scrubber-glyph">
+                <ClosedGlyph />
+              </span>
+              <div className="dock-scrubber-slider">
+                <RangeSlider
+                  size="sm"
+                  min={0}
+                  max={100}
+                  step={1}
+                  label=""
+                  showValue={false}
+                  theme="dark"
+                  color="#D95D39"
+                  value={Math.round(explodeProgress * 100)}
+                  onChange={(val) => setExplodeProgress(val / 100)}
+                />
+              </div>
+              <span className="dock-scrubber-glyph">
+                <OpenGlyph />
+              </span>
+            </div>
+
+            <div className="dock-primary-row">
+              <div className="dock-tabbar-slot">
+                <GlassTabBar
+                  items={tabItems}
+                  value={tabValue}
+                  onValueChange={handleTabChange}
+                  aria-label="Capsule chambers"
+                  surface="hybrid"
+                  tint={0.42}
+                  live
+                  style={{
+                    width: "min(336px, calc(100vw - 24px))",
+                    ["--tab-bar-accent" as string]: "#D95D39",
+                  }}
+                >
+                  {tabItems.map((item) => (
+                    <GlassTabBarPanel key={item.value} value={item.value} className="sr-only">
+                      {item.label}
+                    </GlassTabBarPanel>
+                  ))}
+                </GlassTabBar>
+              </div>
+
+              {customActionSlot ? (
+                <div className="dock-actions-pair">{customActionSlot}</div>
+              ) : (
+                <div className="dock-actions-pair">
+                  <GlassActionButton
+                    resetKey={sealResetKey}
+                    size="lg"
+                    material="tinted"
+                    surface="hybrid"
+                    className="bg-[#181B24]/88 text-[#F1EFEA]"
+                    pendingLabel="Opening"
+                    successLabel="Ready"
+                    onAction={() =>
+                      new Promise<void>((resolve) => {
+                        onPrimaryAction?.();
+                        window.setTimeout(resolve, 260);
+                      })
+                    }
                   >
-                    <span className="chamber-num">{ch.code}</span>
-                    <span className="chamber-name">{ch.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
+                    {primaryLabel}
+                  </GlassActionButton>
 
-            <p className="chamber-caption" aria-live="polite">
-              {activeChamberMeta
-                ? activeChamberMeta.caption
-                : "Click a chamber or Explode to inspect inside."}
-            </p>
-          </div>
-
-          <div className="hud-bottom-right">
-            {customActionSlot ? (
-              customActionSlot
-            ) : (
-              <>
-                <button type="button" className="btn-bone" onClick={onPrimaryAction}>
-                  {primaryLabel}
-                </button>
-                <div className="hud-secondary-links">
-                  <button type="button" className="hud-link" onClick={onOpenWithCode}>
-                    Open with Code
-                  </button>
-                  <span className="hud-dot-sep" aria-hidden="true">
-                    ·
-                  </span>
-                  <button type="button" className="hud-link" onClick={onRecoverCode}>
-                    Recover
-                  </button>
+                  <GlassButton
+                    size="lg"
+                    material="tinted"
+                    surface="hybrid"
+                    className="bg-[#13161E]/85 text-[#F1EFEA]"
+                    aria-label="Open or recover capsule"
+                    title="Open or recover capsule"
+                    onClick={onOpenAccess}
+                  >
+                    <KeyIcon />
+                  </GlassButton>
                 </div>
-              </>
-            )}
+              )}
+            </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+    </GlassSurfaceProvider>
   );
 }

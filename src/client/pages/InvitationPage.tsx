@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { GlassActionButton } from "@/components/liquid-glass/glass-action-button";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
 import type {
   ContributionCounts,
   PublicCapsuleSummary,
@@ -180,7 +182,7 @@ export function InvitationPage() {
   if (loading) {
     return (
       <div className="observatory-page">
-        <ObservatoryHud hideBottomZones onWordmarkClick={() => navigate("/")} />
+        <ObservatoryHud hideControls onWordmarkClick={() => navigate("/")} />
         <div className="hud-center-notice">
           <div className="archival-card" aria-busy="true">
             <div className="skeleton-line short" />
@@ -195,7 +197,7 @@ export function InvitationPage() {
     const isRevoked = errorState?.code === "INVITATION_REVOKED";
     return (
       <div className="observatory-page">
-        <ObservatoryHud hideBottomZones onWordmarkClick={() => navigate("/")} />
+        <ObservatoryHud hideControls onWordmarkClick={() => navigate("/")} />
         <div className="hud-center-notice">
           <div className="archival-card archival-stack">
             <StatusNotice
@@ -226,11 +228,7 @@ export function InvitationPage() {
 
   const targetModalFromActive = activeChamber === 2 ? "mystery" : activeChamber === 3 ? "wish" : "memory";
   const targetLabel =
-    activeChamber === 2
-      ? "Seal Private Note →"
-      : activeChamber === 3
-        ? "Inscribe 2027 Wish →"
-        : "Mount 2026 Photos →";
+    activeChamber === 2 ? "Add Note" : activeChamber === 3 ? "Add Wish" : "Add Photo";
 
   return (
     <div className="observatory-page">
@@ -250,62 +248,69 @@ export function InvitationPage() {
       )}
 
       <ObservatoryHud
-        headline={`For ${capsule.recipientName}.`}
-        supportingLine={`“${capsule.greetingMessage}” — ${capsule.creatorName}`}
-        editionStamp={`${capsule.counts.photos} PHOTOS · ${capsule.counts.mysteryBoxes} NOTES · ${capsule.counts.wishes} WISHES`}
+        anchorText={`For ${capsule.recipientName}.`}
         unlockAt={capsule.unlockAt}
         serverTimeMs={capsule.serverTimeMs}
         onCountdownReached={() => {
           if (!capsule.isUnlocked) loadInvitation();
         }}
         onWordmarkClick={() => navigate("/")}
-        onChamberAction={openChamberContribution}
-        hideBottomZones={collectionDrawerOpen}
+        hideControls={collectionDrawerOpen}
         customActionSlot={
           capsule.isUnlocked ? (
             <>
-              <button
-                type="button"
-                className="btn-bone"
-                onClick={() => setCollectionDrawerOpen(true)}
+              <GlassActionButton
+                size="lg"
+                material="tinted"
+                surface="hybrid"
+                className="bg-[#181B24]/88 text-[#F1EFEA]"
+                pendingLabel="Opening"
+                successLabel="Open"
+                onAction={() =>
+                  new Promise<void>((resolve) => {
+                    setCollectionDrawerOpen(true);
+                    window.setTimeout(resolve, 260);
+                  })
+                }
               >
-                Open 2027 Archive →
-              </button>
+                Open Archive
+              </GlassActionButton>
               {hasAnimatedReveal && (
-                <div className="hud-secondary-links">
-                  <button type="button" className="hud-link" onClick={replayReveal}>
-                    Replay Opening
-                  </button>
-                </div>
+                <GlassButton
+                  size="lg"
+                  material="tinted"
+                  surface="hybrid"
+                  className="bg-[#13161E]/85 text-[#F1EFEA]"
+                  onClick={replayReveal}
+                >
+                  Replay
+                </GlassButton>
               )}
             </>
           ) : (
-            <>
-              <button
-                type="button"
-                className="btn-bone"
-                onClick={() => setActiveModal(targetModalFromActive)}
-              >
-                {targetLabel}
-              </button>
-              <div className="hud-secondary-links">
-                <button type="button" className="hud-link" onClick={() => openChamberContribution(1)}>
-                  01 Photo
-                </button>
-                <span className="hud-dot-sep" aria-hidden="true">
-                  ·
-                </span>
-                <button type="button" className="hud-link" onClick={() => openChamberContribution(2)}>
-                  02 Note
-                </button>
-                <span className="hud-dot-sep" aria-hidden="true">
-                  ·
-                </span>
-                <button type="button" className="hud-link" onClick={() => openChamberContribution(3)}>
-                  03 Wish
-                </button>
-              </div>
-            </>
+            <GlassActionButton
+              size="lg"
+              material="tinted"
+              surface="hybrid"
+              className="bg-[#181B24]/88 text-[#F1EFEA]"
+              resetKey={activeModal ?? "idle"}
+              pendingLabel="Opening"
+              successLabel="Open"
+              onAction={() =>
+                new Promise<void>((resolve) => {
+                  openChamberContribution(
+                    targetModalFromActive === "memory"
+                      ? 1
+                      : targetModalFromActive === "mystery"
+                        ? 2
+                        : 3,
+                  );
+                  window.setTimeout(resolve, 240);
+                })
+              }
+            >
+              {targetLabel}
+            </GlassActionButton>
           )
         }
       />

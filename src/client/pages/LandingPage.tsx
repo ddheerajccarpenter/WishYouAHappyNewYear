@@ -3,13 +3,11 @@ import { useNavigate } from "react-router-dom";
 import { RELEASE_AT_ISO } from "../../shared/constants";
 import { DEFAULT_CUSTOMIZATION } from "../../shared/customization";
 import { fetchGreeting } from "../lib/api";
-import type { ChamberIndex } from "../three/capsuleScene";
 import { useThreeStage } from "../three/ThreeStageProvider";
+import { CapsuleAccessDialog } from "../components/CapsuleAccessDialog";
 import { CreateCapsuleDrawer } from "../components/CreateCapsuleDrawer";
 import { ManageCapsuleDrawer } from "../components/ManageCapsuleDrawer";
 import { ObservatoryHud } from "../components/ObservatoryHud";
-import { OpenCapsuleModal } from "../components/OpenCapsuleModal";
-import { RecoverCodeModal } from "../components/RecoverCodeModal";
 
 export function LandingPage({
   initialDrawer = null,
@@ -19,18 +17,16 @@ export function LandingPage({
   initialRecoveryCode?: string | null;
 }) {
   const navigate = useNavigate();
-  const { setCapsuleCustomization, setActiveChamber, setExploded } = useThreeStage();
+  const { activeChamber, setCapsuleCustomization, setActiveChamber, setExploded } = useThreeStage();
 
   const [serverTimeMs, setServerTimeMs] = useState<number | undefined>(undefined);
   const [releaseAt, setReleaseAt] = useState<string>(RELEASE_AT_ISO);
 
-  const [openModalOpen, setOpenModalOpen] = useState(false);
-  const [openIntentChamber, setOpenIntentChamber] = useState<ChamberIndex | null>(null);
-  const [recoverModalOpen, setRecoverModalOpen] = useState(false);
-
+  const [accessOpen, setAccessOpen] = useState(false);
   const [activeDrawer, setActiveDrawer] = useState<"create" | "manage" | null>(initialDrawer);
   const [createInitialStep, setCreateInitialStep] = useState<number>(0);
   const [manageRecoveryCode, setManageRecoveryCode] = useState<string | null>(initialRecoveryCode);
+  const [sealResetKey, setSealResetKey] = useState<number>(0);
 
   useEffect(() => {
     setActiveDrawer(initialDrawer);
@@ -41,7 +37,7 @@ export function LandingPage({
   }, [initialRecoveryCode]);
 
   useEffect(() => {
-    document.title = "2027 CAPSULE · Some moments deserve to stay.";
+    document.title = "2027 Capsule · Some moments stay.";
     if (!activeDrawer) {
       setCapsuleCustomization(DEFAULT_CUSTOMIZATION, false);
     }
@@ -68,6 +64,7 @@ export function LandingPage({
     setCreateInitialStep(0);
     setActiveChamber(null);
     setExploded(false);
+    setSealResetKey((n) => n + 1);
     if (window.location.pathname === "/create" || window.location.pathname === "/manage") {
       navigate("/", { replace: true });
     }
@@ -86,39 +83,26 @@ export function LandingPage({
   return (
     <div className="observatory-page">
       <ObservatoryHud
-        headline="Some moments deserve to stay."
-        supportingLine="Seal two 2026 photos, a private note, and one wish until midnight."
-        editionStamp="EDITION 26→27 · NO ACCOUNT"
+        anchorText="Some moments stay."
         unlockAt={releaseAt}
         serverTimeMs={serverTimeMs}
         onWordmarkClick={closeActiveDrawer}
         onPrimaryAction={() => openCreateDrawer(0)}
-        onOpenWithCode={() => {
-          setOpenIntentChamber(null);
-          setOpenModalOpen(true);
-        }}
-        onRecoverCode={() => setRecoverModalOpen(true)}
-        onChamberAction={(chamberId) => openCreateDrawer(chamberId)}
-        hideBottomZones={activeDrawer !== null}
+        onOpenAccess={() => setAccessOpen(true)}
+        primaryLabel="Seal"
+        sealResetKey={sealResetKey}
+        hideControls={activeDrawer !== null}
       />
 
-      <OpenCapsuleModal
-        isOpen={openModalOpen}
-        intentChamber={openIntentChamber}
-        onClose={() => setOpenModalOpen(false)}
+      <CapsuleAccessDialog
+        isOpen={accessOpen}
+        intentChamber={activeChamber}
+        onOpenChange={setAccessOpen}
         onOpenInvitation={(token, openTab) => {
           const qs = openTab ? `?open=${openTab}` : "";
           navigate(`/c/${encodeURIComponent(token)}${qs}`);
         }}
         onOpenOwnerKey={(code) => openManageDrawer(code)}
-        onSwitchToRecover={() => setRecoverModalOpen(true)}
-      />
-
-      <RecoverCodeModal
-        isOpen={recoverModalOpen}
-        onClose={() => setRecoverModalOpen(false)}
-        onSubmitOwnerCode={(code) => openManageDrawer(code)}
-        onOpenInviteToken={(token) => navigate(`/c/${encodeURIComponent(token)}`)}
       />
 
       <CreateCapsuleDrawer

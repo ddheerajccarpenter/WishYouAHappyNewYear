@@ -1,13 +1,16 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --bg-obsidian: #0a0b0e;
-  --bg-sheet: #111216;
-  --bg-sheet-elevated: #17191f;
+  --bg-obsidian: #07080b;
+  --bg-sheet: #0e1014;
+  --bg-sheet-elevated: #14171d;
 
   --ink-bone: #f1efea;
   --ink-stone: #8a8983;
-  --ink-obsidian: #0a0b0e;
+  --ink-obsidian: #07080b;
 
-  --hairline: rgba(241, 239, 234, 0.14);
+  --hairline: rgba(241, 239, 234, 0.12);
   --hairline-strong: rgba(241, 239, 234, 0.34);
   --accent-vermilion: #d95d39;
 
@@ -19,81 +22,84 @@
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 
   --radius-sharp: 4px;
   --radius-sm: 6px;
 }
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
 
-html {
-  -webkit-tap-highlight-color: transparent;
-  background-color: var(--bg-obsidian);
-  color: var(--ink-bone);
-  font-family: var(--font-sans);
-  overscroll-behavior: none;
-  overflow-x: clip;
-  max-width: 100%;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
+  html {
+    -webkit-tap-highlight-color: transparent;
+    background-color: var(--bg-obsidian);
+    color: var(--ink-bone);
+    font-family: var(--font-sans);
+    overscroll-behavior: none;
+    overflow-x: clip;
+    max-width: 100%;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
 
-body {
-  margin: 0;
-  min-height: 100dvh;
-  max-width: 100%;
-  overflow-x: clip;
-  background-color: var(--bg-obsidian);
-  color: var(--ink-bone);
-  line-height: 1.5;
-  text-wrap: pretty;
-  overscroll-behavior: none;
-}
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    max-width: 100%;
+    overflow-x: clip;
+    background-color: var(--bg-obsidian);
+    color: var(--ink-bone);
+    line-height: 1.5;
+    text-wrap: pretty;
+    overscroll-behavior: none;
+  }
 
-a {
-  color: var(--ink-bone);
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  text-decoration-thickness: 1px;
-}
+  a {
+    color: var(--ink-bone);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    text-decoration-thickness: 1px;
+  }
 
-button,
-[role="button"],
-.customizer-tab,
-.collection-tab {
-  font-family: inherit;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-  touch-action: manipulation;
-}
+  button,
+  [role="button"],
+  .customizer-tab,
+  .collection-tab {
+    font-family: inherit;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+  }
 
-input,
-textarea,
-select {
-  width: 100%;
-  font-family: var(--font-sans);
-  font-size: 16px;
-  color: var(--ink-bone);
-  background: var(--bg-obsidian);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-sharp);
-  padding: 0.62rem 0.8rem;
-  transition: border-color 150ms var(--ease-out);
-}
+  input,
+  textarea,
+  select {
+    width: 100%;
+    font-family: var(--font-sans);
+    font-size: 16px;
+    color: var(--ink-bone);
+    background: var(--bg-obsidian);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-sharp);
+    padding: 0.62rem 0.8rem;
+    transition: border-color 150ms var(--ease-out);
+  }
 
-input:focus-visible,
-textarea:focus-visible,
-select:focus-visible,
-button:focus-visible,
-a:focus-visible {
-  outline: 1px solid var(--ink-bone);
-  outline-offset: 2px;
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible,
+  button:focus-visible,
+  a:focus-visible {
+    outline: 1px solid var(--ink-bone);
+    outline-offset: 2px;
+  }
 }
 
 .sr-only {
@@ -133,100 +139,124 @@ a:focus-visible {
   width: 100%;
 }
 
-/* 4-Corner Editorial Observatory HUD */
+/* DOM Studio Atmosphere Layer (z-0, sits beneath transparent WebGL canvas for Liquid Glass refraction) */
+.studio-atmosphere {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-color: var(--bg-obsidian);
+  overflow: hidden;
+}
+
+.studio-atmosphere-glow {
+  position: absolute;
+  inset: 0;
+  transition: opacity 420ms var(--ease-out);
+}
+
+.studio-atmosphere-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Minimal 3-Zone Observatory HUD */
 .observatory-hud {
   position: fixed;
   inset: 0;
   z-index: 10;
   pointer-events: none;
-  padding:
-    max(clamp(20px, 3vw, 40px), env(safe-area-inset-top, 0px))
-    max(clamp(20px, 3vw, 40px), env(safe-area-inset-right, 0px))
-    max(clamp(20px, 3vw, 40px), env(safe-area-inset-bottom, 0px))
-    max(clamp(20px, 3vw, 40px), env(safe-area-inset-left, 0px));
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
 }
 
-.hud-top-row,
-.hud-bottom-row {
+.hud-top-row {
+  position: fixed;
+  top: max(clamp(18px, 2.6vw, 34px), env(safe-area-inset-top, 0px));
+  left: max(clamp(20px, 3vw, 40px), env(safe-area-inset-left, 0px));
+  right: max(clamp(20px, 3vw, 40px), env(safe-area-inset-right, 0px));
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
-  gap: 1.5rem;
+  align-items: center;
+  gap: 1.25rem;
   pointer-events: none;
+  animation: hudRiseIn 360ms var(--ease-out) both;
 }
 
-.hud-bottom-row {
-  align-items: flex-end;
-}
-
-/* 1. Top-Left: Archival Mark */
+/* 1. Top-Left: Minimal 2027 Mark + Vermilion Dot */
 .archival-mark-btn {
   pointer-events: auto;
   background: none;
   border: 0;
-  padding: 0;
+  padding: 4px 2px;
   margin: 0;
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   cursor: pointer;
 }
 
 .archival-wordmark {
-  font-family: var(--font-mono);
-  font-size: 0.82rem;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-family: var(--font-display);
+  font-size: 1.48rem;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  line-height: 1;
   color: var(--ink-bone);
 }
 
-.archival-edition {
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ink-stone);
-}
-
-/* 2. Top-Right: Horological Countdown & Utility Toggles */
+/* 2. Top-Right: Borderless Monospace Countdown + GlassButtonGroup */
 .hud-top-right {
-  display: flex;
-  align-items: flex-start;
-  gap: 1.25rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
   pointer-events: none;
 }
 
-.horology-readout {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 3px;
+.horology-readout-wrap {
+  position: relative;
+  pointer-events: auto;
 }
 
-.horology-time {
+.horology-trigger {
+  background: none;
+  border: 0;
+  padding: 6px 4px;
+  margin: 0;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   white-space: nowrap;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   font-weight: 500;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   color: var(--ink-bone);
+  cursor: pointer;
+  transition: opacity 150ms var(--ease-out);
 }
 
-.horology-caption {
-  font-family: var(--font-mono);
-  font-size: 0.66rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+.horology-trigger:hover {
+  opacity: 0.8;
+}
+
+.horology-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  padding: 6px 10px;
+  border-radius: var(--radius-sharp);
+  border: 1px solid var(--hairline);
+  background: var(--bg-sheet);
   color: var(--ink-stone);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  animation: captionSwap 160ms var(--ease-out) both;
 }
 
 .vermilion-dot {
@@ -253,132 +283,91 @@ a:focus-visible {
   }
 }
 
-.hud-utility-pair {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  pointer-events: auto;
-}
-
-.hud-utility-btn {
-  pointer-events: auto;
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-sharp);
-  background: transparent;
-  color: var(--ink-stone);
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition: color 150ms var(--ease-out), border-color 150ms var(--ease-out);
-}
-
-.hud-utility-btn.is-active {
-  color: var(--ink-bone);
-  border-color: var(--hairline-strong);
-}
-
-.hud-utility-btn:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-
-/* 3. Bottom-Left: Editorial Anchor & Chamber Index */
-.hud-bottom-left {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  max-width: 540px;
+/* 2. Bottom-Left Minimal Editorial Anchor (Desktop only) */
+.hud-bottom-anchor {
+  position: fixed;
+  left: max(clamp(20px, 3vw, 40px), env(safe-area-inset-left, 0px));
+  bottom: max(clamp(26px, 3.2vw, 38px), env(safe-area-inset-bottom, 0px));
+  max-width: 280px;
   pointer-events: none;
+  animation: hudRiseIn 400ms var(--ease-out) 80ms both;
 }
 
 .editorial-headline {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 400;
-  font-size: clamp(2.15rem, 4.2vw, 3.65rem);
-  line-height: 0.98;
+  font-size: clamp(1.75rem, 2.7vw, 2.5rem);
+  line-height: 1.02;
   letter-spacing: -0.015em;
-  color: var(--ink-bone);
+  color: rgba(241, 239, 234, 0.88);
   text-wrap: balance;
 }
 
-.editorial-subline {
-  margin: 0;
-  font-size: 0.94rem;
-  color: var(--ink-stone);
-  max-width: 48ch;
+/* 3. Bottom-Center Floating Tactile Liquid Glass Dock */
+.hud-bottom-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  bottom: max(28px, env(safe-area-inset-bottom, 0px));
+  width: fit-content;
+  max-width: calc(100vw - 24px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+  animation: hudRiseIn 420ms var(--ease-out) 140ms both;
 }
 
-.chamber-index {
+.dock-scrubber-row {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 10px;
+  overflow: visible;
+}
+
+.dock-scrubber-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-stone);
+  opacity: 0.78;
+}
+
+.dock-scrubber-slider {
+  width: clamp(150px, 24vw, 210px);
+  overflow: visible;
+}
+
+.dock-primary-row {
+  pointer-events: auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 1.25rem;
-  margin-top: 4px;
-  pointer-events: auto;
+  justify-content: center;
+  gap: 10px;
+  max-width: 100%;
 }
 
-.chamber-index-item {
-  pointer-events: auto;
-  background: none;
-  border: 0;
-  padding: 4px 0;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 7px;
-  cursor: pointer;
-  border-bottom: 1px solid transparent;
-  transition: border-color 150ms var(--ease-out), color 150ms var(--ease-out);
-}
-
-.chamber-num {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.72rem;
-  letter-spacing: 0.08em;
-  color: var(--ink-stone);
-  transition: color 150ms var(--ease-out);
-}
-
-.chamber-name {
-  font-family: var(--font-sans);
-  font-size: 0.85rem;
-  font-weight: 400;
-  color: var(--ink-stone);
-  transition: color 150ms var(--ease-out);
-}
-
-.chamber-index-item.is-active .chamber-num {
-  color: var(--accent-vermilion);
-}
-
-.chamber-index-item.is-active .chamber-name {
-  color: var(--ink-bone);
-}
-
-.chamber-index-item.is-active {
-  border-bottom-color: var(--accent-vermilion);
-}
-
-.chamber-caption {
-  margin: 0;
-  font-size: 0.8rem;
-  color: var(--ink-stone);
-  min-height: 1.3em;
-}
-
-/* 4. Bottom-Right: Tactile Action Stack */
-.hud-bottom-right {
+.dock-tabbar-slot {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 12px;
-  pointer-events: none;
+  justify-content: center;
+  max-width: 100%;
+}
+
+.dock-actions-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wizard-slide-wrap {
+  padding-inline: 8px;
+  overflow: visible;
 }
 
 .btn-bone,
@@ -399,7 +388,12 @@ a:focus-visible {
   font-weight: 500;
   text-decoration: none;
   cursor: pointer;
-  transition: opacity 150ms var(--ease-out), background-color 150ms var(--ease-out);
+  transition: opacity 150ms var(--ease-out), background-color 150ms var(--ease-out), transform 140ms var(--ease-out);
+}
+
+.btn-bone:not(:disabled):active,
+.btn-primary:not(:disabled):active {
+  transform: scale(0.96);
 }
 
 .btn-bone:disabled,
@@ -575,7 +569,7 @@ a:focus-visible {
   border: 1px solid var(--hairline);
   border-radius: var(--radius-sharp);
   overflow: hidden;
-  animation: fadeEnter 160ms var(--ease-out) both;
+  animation: modalEnter 200ms var(--ease-out) both;
 }
 
 .modal-header,
@@ -646,7 +640,7 @@ a:focus-visible {
   border-left: 1px solid var(--hairline);
   display: flex;
   flex-direction: column;
-  animation: drawerEnter 220ms var(--ease-out) both;
+  animation: drawerEnter 340ms var(--ease-drawer) both;
 }
 
 .drawer-body {
@@ -1673,10 +1667,43 @@ a:focus-visible {
   }
 }
 
+@keyframes modalEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes hudRiseIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes captionSwap {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @keyframes drawerEnter {
   from {
     opacity: 0;
-    transform: translateX(16px);
+    transform: translateX(28px);
   }
   to {
     opacity: 1;
@@ -1691,9 +1718,13 @@ a:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .hud-top-row,
+  .hud-bottom-anchor,
+  .hud-bottom-dock,
   .modal-surface,
   .archival-drawer {
     animation-name: fadeEnter;
+    animation-delay: 0ms;
   }
   .vermilion-dot {
     animation: none;
@@ -1710,61 +1741,36 @@ a:focus-visible {
   }
 }
 
-@media (max-width: 767px) {
-  .observatory-hud {
-    padding:
-      max(18px, env(safe-area-inset-top, 0px))
-      max(18px, env(safe-area-inset-right, 0px))
-      max(18px, env(safe-area-inset-bottom, 0px))
-      max(18px, env(safe-area-inset-left, 0px));
+@media (max-width: 959px) {
+  .hud-bottom-anchor {
+    display: none;
   }
+}
+
+@media (max-width: 767px) {
   .hud-top-row {
+    top: max(16px, env(safe-area-inset-top, 0px));
+    left: max(16px, env(safe-area-inset-right, 0px));
+    right: max(16px, env(safe-area-inset-right, 0px));
     gap: 0.75rem;
   }
   .hud-top-right {
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 6px;
+    gap: 10px;
   }
-  .horology-time {
-    font-size: 0.71rem;
+  .horology-trigger {
+    font-size: 0.72rem;
     letter-spacing: 0.03em;
     gap: 6px;
   }
-  .horology-caption,
-  .archival-edition {
-    font-size: 0.6rem;
-  }
-  .hud-bottom-row {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
-  }
-  .hud-bottom-left {
-    max-width: 100%;
-    gap: 7px;
-  }
-  .editorial-headline {
-    font-size: clamp(1.95rem, 8.2vw, 2.4rem);
-  }
-  .editorial-subline {
-    font-size: 0.85rem;
-  }
-  .chamber-index {
-    gap: 0.85rem;
-  }
-  .chamber-caption {
-    display: none;
-  }
-  .hud-bottom-right {
-    align-items: stretch;
+  .hud-bottom-dock {
+    bottom: max(18px, env(safe-area-inset-bottom, 0px));
     gap: 8px;
   }
-  .hud-bottom-right .btn-bone {
-    width: 100%;
+  .dock-scrubber-slider {
+    width: 184px;
   }
-  .hud-secondary-links {
-    justify-content: center;
+  .dock-primary-row {
+    gap: 8px;
   }
   .choice-grid-2,
   .field-row-2,
