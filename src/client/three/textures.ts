@@ -86,9 +86,9 @@ export function createDegreeBevelTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-export function createArchivalPhotoTexture(variant: 0 | 1): THREE.CanvasTexture {
-  const w = 256;
-  const h = 320;
+export function createArchivalPhotoTexture(variant: 0 | 1 | 2 = 0): THREE.CanvasTexture {
+  const w = 512;
+  const h = 640;
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
@@ -98,64 +98,76 @@ export function createArchivalPhotoTexture(variant: 0 | 1): THREE.CanvasTexture 
     ctx.fillStyle = "#EFECE4";
     ctx.fillRect(0, 0, w, h);
 
-    const px = 18;
-    const py = 18;
-    const pw = w - 36;
-    const ph = 224;
+    const px = 32;
+    const py = 32;
+    const pw = w - 64;
+    const ph = 468;
 
     if (variant === 0) {
       const sky = ctx.createLinearGradient(0, py, 0, py + ph);
-      sky.addColorStop(0, "#242830");
+      sky.addColorStop(0, "#1E222A");
       sky.addColorStop(0.56, "#65645E");
       sky.addColorStop(1, "#AEA293");
       ctx.fillStyle = sky;
       ctx.fillRect(px, py, pw, ph);
 
-      ctx.fillStyle = "#191B21";
+      ctx.fillStyle = "#16181D";
       ctx.beginPath();
       ctx.moveTo(px, py + ph);
-      ctx.lineTo(px, py + 148);
-      ctx.lineTo(px + 70, py + 114);
-      ctx.lineTo(px + 148, py + 144);
-      ctx.lineTo(px + pw, py + 106);
+      ctx.lineTo(px, py + 296);
+      ctx.lineTo(px + 140, py + 228);
+      ctx.lineTo(px + 296, py + 288);
+      ctx.lineTo(px + pw, py + 212);
       ctx.lineTo(px + pw, py + ph);
       ctx.closePath();
       ctx.fill();
 
-      ctx.fillStyle = "rgba(217, 93, 57, 0.42)";
+      ctx.fillStyle = "rgba(217, 93, 57, 0.5)";
       ctx.beginPath();
-      ctx.arc(px + 162, py + 104, 11, 0, Math.PI * 2);
+      ctx.arc(px + 324, py + 208, 22, 0, Math.PI * 2);
       ctx.fill();
-    } else {
+    } else if (variant === 1) {
       const wall = ctx.createLinearGradient(px, py, px + pw, py + ph);
-      wall.addColorStop(0, "#CBC6BC");
-      wall.addColorStop(1, "#8E8B83");
+      wall.addColorStop(0, "#D3CEC4");
+      wall.addColorStop(1, "#8A877F");
       ctx.fillStyle = wall;
       ctx.fillRect(px, py, pw, ph);
 
-      ctx.fillStyle = "rgba(245, 243, 238, 0.68)";
+      ctx.fillStyle = "rgba(245, 243, 238, 0.7)";
       ctx.beginPath();
-      ctx.moveTo(px + 38, py);
-      ctx.lineTo(px + 156, py);
-      ctx.lineTo(px + 190, py + ph);
-      ctx.lineTo(px + 16, py + ph);
+      ctx.moveTo(px + 76, py);
+      ctx.lineTo(px + 312, py);
+      ctx.lineTo(px + 380, py + ph);
+      ctx.lineTo(px + 32, py + ph);
       ctx.closePath();
       ctx.fill();
 
-      ctx.fillStyle = "#24262C";
-      ctx.fillRect(px, py + 168, pw, ph - 168);
+      ctx.fillStyle = "#202228";
+      ctx.fillRect(px, py + 336, pw, ph - 336);
+    } else {
+      const night = ctx.createLinearGradient(0, py, 0, py + ph);
+      night.addColorStop(0, "#0E121B");
+      night.addColorStop(0.55, "#232B3A");
+      night.addColorStop(1, "#12151C");
+      ctx.fillStyle = night;
+      ctx.fillRect(px, py, pw, ph);
+
+      ctx.fillStyle = "rgba(245, 208, 138, 0.78)";
+      ctx.beginPath();
+      ctx.arc(px + 230, py + 260, 12, 0, Math.PI * 2);
+      ctx.fill();
     }
 
-    const rand = createSeededRandom(variant === 0 ? 101 : 202);
+    const rand = createSeededRandom(variant === 0 ? 101 : variant === 1 ? 202 : 303);
     ctx.fillStyle = "rgba(10, 11, 14, 0.045)";
-    for (let i = 0; i < 420; i += 1) {
-      ctx.fillRect(px + rand() * pw, py + rand() * ph, 1.5, 1.5);
+    for (let i = 0; i < 820; i += 1) {
+      ctx.fillRect(px + rand() * pw, py + rand() * ph, 2, 2);
     }
 
-    ctx.fillStyle = "rgba(28, 28, 26, 0.56)";
-    ctx.font = "500 11px ui-monospace, Menlo, monospace";
+    ctx.fillStyle = "rgba(28, 28, 26, 0.58)";
+    ctx.font = "500 20px ui-monospace, Menlo, monospace";
     ctx.textAlign = "left";
-    ctx.fillText(variant === 0 ? "01 · 2026" : "02 · 2026", 20, 276);
+    ctx.fillText(`0${variant + 1} · 2026`, 36, 566);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -177,8 +189,8 @@ export async function createPhotoTextureFromUrl(
     img.src = url;
   });
 
-  const w = 256;
-  const h = 320;
+  const w = 512;
+  const h = 640;
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
@@ -188,10 +200,10 @@ export async function createPhotoTextureFromUrl(
     ctx.fillStyle = "#EFECE4";
     ctx.fillRect(0, 0, w, h);
 
-    const px = 16;
-    const py = 16;
-    const pw = w - 32;
-    const ph = 228;
+    const px = 30;
+    const py = 30;
+    const pw = w - 60;
+    const ph = 472;
 
     const imgRatio = img.width / Math.max(img.height, 1);
     const frameRatio = pw / ph;
@@ -211,9 +223,9 @@ export async function createPhotoTextureFromUrl(
     ctx.drawImage(img, sx, sy, sw, sh, px, py, pw, ph);
 
     ctx.fillStyle = "rgba(28, 28, 26, 0.58)";
-    ctx.font = "500 11px ui-monospace, Menlo, monospace";
+    ctx.font = "500 20px ui-monospace, Menlo, monospace";
     ctx.textAlign = "left";
-    ctx.fillText(indexLabel, 18, 276);
+    ctx.fillText(indexLabel, 34, 566);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -224,8 +236,8 @@ export async function createPhotoTextureFromUrl(
 }
 
 export function createArchivalBackTexture(label: string): THREE.CanvasTexture {
-  const w = 256;
-  const h = 320;
+  const w = 512;
+  const h = 640;
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
@@ -236,15 +248,15 @@ export function createArchivalBackTexture(label: string): THREE.CanvasTexture {
     ctx.fillRect(0, 0, w, h);
 
     ctx.strokeStyle = "rgba(28, 28, 26, 0.14)";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(20, 20, w - 40, h - 40);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(40, 40, w - 80, h - 80);
 
     ctx.fillStyle = "rgba(28, 28, 26, 0.62)";
-    ctx.font = "500 11px ui-monospace, Menlo, monospace";
+    ctx.font = "500 20px ui-monospace, Menlo, monospace";
     ctx.textAlign = "center";
-    ctx.fillText(label, w * 0.5, 144);
+    ctx.fillText(label, w * 0.5, 290);
     ctx.fillStyle = "rgba(217, 93, 57, 0.72)";
-    ctx.fillText("SEALED · 2027", w * 0.5, 170);
+    ctx.fillText("SEALED · 2027", w * 0.5, 340);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -255,7 +267,7 @@ export function createArchivalBackTexture(label: string): THREE.CanvasTexture {
 }
 
 export function createLetterTexture(): THREE.CanvasTexture {
-  const size = 256;
+  const size = 512;
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
@@ -267,32 +279,77 @@ export function createLetterTexture(): THREE.CanvasTexture {
     ctx.fillRect(0, 0, size, size);
 
     const rand = createSeededRandom(202702);
-    ctx.fillStyle = "rgba(28, 28, 26, 0.038)";
-    for (let i = 0; i < 380; i += 1) {
-      ctx.fillRect(rand() * size, rand() * size, 2, 1);
+    ctx.fillStyle = "rgba(28, 28, 26, 0.036)";
+    for (let i = 0; i < 900; i += 1) {
+      ctx.fillRect(rand() * size, rand() * size, 3, 1.5);
     }
 
-    // Crisp envelope V-flap crease & shadow
-    ctx.strokeStyle = "rgba(28, 28, 26, 0.18)";
-    ctx.lineWidth = 1.4;
+    // Crisp envelope lower pocket folds
+    ctx.strokeStyle = "rgba(28, 28, 26, 0.14)";
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.moveTo(14, 24);
-    ctx.lineTo(size * 0.5, 128);
-    ctx.lineTo(size - 14, 24);
+    ctx.moveTo(24, size - 28);
+    ctx.lineTo(size * 0.42, size * 0.56);
+    ctx.moveTo(size - 24, size - 28);
+    ctx.lineTo(size * 0.58, size * 0.56);
+    ctx.moveTo(size * 0.42, size * 0.56);
+    ctx.lineTo(size * 0.58, size * 0.56);
     ctx.stroke();
 
-    ctx.strokeStyle = "rgba(28, 28, 26, 0.1)";
-    ctx.beginPath();
-    ctx.moveTo(14, size - 24);
-    ctx.lineTo(size * 0.42, 146);
-    ctx.moveTo(size - 14, size - 24);
-    ctx.lineTo(size * 0.58, 146);
-    ctx.stroke();
-
-    ctx.fillStyle = "rgba(28, 28, 26, 0.44)";
-    ctx.font = "500 10px ui-monospace, Menlo, monospace";
+    ctx.fillStyle = "rgba(28, 28, 26, 0.46)";
+    ctx.font = "500 18px ui-monospace, Menlo, monospace";
     ctx.textAlign = "right";
-    ctx.fillText("DEC 2026", size - 22, 34);
+    ctx.fillText("DEC 2026", size - 36, size - 34);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function createInnerLetterTexture(): THREE.CanvasTexture {
+  const w = 512;
+  const h = 640;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+
+  if (ctx) {
+    ctx.fillStyle = "#EFECE4";
+    ctx.fillRect(0, 0, w, h);
+
+    const rand = createSeededRandom(202709);
+    ctx.fillStyle = "rgba(28, 28, 26, 0.03)";
+    for (let i = 0; i < 900; i += 1) {
+      ctx.fillRect(rand() * w, rand() * h, 2, 1.5);
+    }
+
+    // Fine editorial border & mid-fold crease
+    ctx.strokeStyle = "rgba(28, 28, 26, 0.12)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(28, 28, w - 56, h - 56);
+
+    ctx.strokeStyle = "rgba(28, 28, 26, 0.08)";
+    ctx.beginPath();
+    ctx.moveTo(28, h * 0.5);
+    ctx.lineTo(w - 28, h * 0.5);
+    ctx.stroke();
+
+    // Subtle letter header & archival ink lines
+    ctx.fillStyle = "rgba(217, 93, 57, 0.72)";
+    ctx.font = "600 18px ui-monospace, Menlo, monospace";
+    ctx.textAlign = "left";
+    ctx.fillText("CHAMBER 02 · ARCHIVAL NOTE", 52, 82);
+
+    ctx.fillStyle = "rgba(28, 28, 26, 0.22)";
+    const lineWidths = [0.76, 0.82, 0.68, 0.79, 0.54, 0.74, 0.62];
+    lineWidths.forEach((ratio, idx) => {
+      const ly = 148 + idx * 46;
+      ctx.fillRect(52, ly, (w - 104) * ratio, 5);
+    });
   }
 
   const tex = new THREE.CanvasTexture(canvas);

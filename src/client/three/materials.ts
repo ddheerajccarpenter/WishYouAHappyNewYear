@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { CapsuleCustomization } from "../../shared/customization";
 import {
   createDegreeBevelTexture,
+  createInnerLetterTexture,
   createKnurlBumpTexture,
   createLetterTexture,
   createRadialContactShadowTexture,
@@ -22,12 +23,16 @@ export interface PrecisionMaterialBank {
   spineMetal: THREE.MeshStandardMaterial;
   bonePaper: THREE.MeshStandardMaterial;
   letterPaper: THREE.MeshStandardMaterial;
+  innerLetterPaper: THREE.MeshStandardMaterial;
+  envelopeFlapPaper: THREE.MeshStandardMaterial;
   cradleDark: THREE.MeshStandardMaterial;
   wishScrollPaper: THREE.MeshPhysicalMaterial;
   vermilionWax: THREE.MeshPhysicalMaterial;
   vermilionWaxFace: THREE.MeshPhysicalMaterial;
   vermilionRuby: THREE.MeshPhysicalMaterial;
   wishFilament: THREE.MeshStandardMaterial;
+  horologicalStarGold: THREE.MeshPhysicalMaterial;
+  wishRingGlow: THREE.MeshBasicMaterial;
   contactShadow: THREE.MeshBasicMaterial;
   hitProxy: THREE.MeshBasicMaterial;
   dispose: () => void;
@@ -37,6 +42,7 @@ export function createPrecisionMaterialBank(): PrecisionMaterialBank {
   const knurlBump = createKnurlBumpTexture();
   const degreeBevelTex = createDegreeBevelTexture();
   const letterTex = createLetterTexture();
+  const innerLetterTex = createInnerLetterTexture();
   const waxReliefBump = createWaxSealReliefBump();
   const contactShadowTex = createRadialContactShadowTexture();
 
@@ -173,6 +179,21 @@ export function createPrecisionMaterialBank(): PrecisionMaterialBank {
     metalness: 0.0,
   });
 
+  const innerLetterPaper = new THREE.MeshStandardMaterial({
+    map: innerLetterTex,
+    color: new THREE.Color("#EFECE4"),
+    roughness: 0.84,
+    metalness: 0.0,
+    side: THREE.DoubleSide,
+  });
+
+  const envelopeFlapPaper = new THREE.MeshStandardMaterial({
+    color: new THREE.Color("#EAE6DC"),
+    roughness: 0.84,
+    metalness: 0.0,
+    side: THREE.DoubleSide,
+  });
+
   const cradleDark = new THREE.MeshStandardMaterial({
     color: new THREE.Color("#181A20"),
     metalness: 0.72,
@@ -229,6 +250,25 @@ export function createPrecisionMaterialBank(): PrecisionMaterialBank {
     metalness: 0.1,
   });
 
+  const horologicalStarGold = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color("#F5D08A"),
+    emissive: new THREE.Color("#F5D08A"),
+    emissiveIntensity: 0.28,
+    metalness: 0.88,
+    roughness: 0.2,
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.15,
+    flatShading: true,
+  });
+
+  const wishRingGlow = new THREE.MeshBasicMaterial({
+    color: new THREE.Color("#F5D08A"),
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+
   const contactShadow = new THREE.MeshBasicMaterial({
     map: contactShadowTex,
     transparent: true,
@@ -255,18 +295,23 @@ export function createPrecisionMaterialBank(): PrecisionMaterialBank {
     spineMetal,
     bonePaper,
     letterPaper,
+    innerLetterPaper,
+    envelopeFlapPaper,
     cradleDark,
     wishScrollPaper,
     vermilionWax,
     vermilionWaxFace,
     vermilionRuby,
     wishFilament,
+    horologicalStarGold,
+    wishRingGlow,
     contactShadow,
     hitProxy,
     dispose: () => {
       knurlBump.dispose();
       degreeBevelTex.dispose();
       letterTex.dispose();
+      innerLetterTex.dispose();
       waxReliefBump.dispose();
       contactShadowTex.dispose();
       Object.values(primary).forEach((m) => m.dispose());
@@ -280,12 +325,16 @@ export function createPrecisionMaterialBank(): PrecisionMaterialBank {
       spineMetal.dispose();
       bonePaper.dispose();
       letterPaper.dispose();
+      innerLetterPaper.dispose();
+      envelopeFlapPaper.dispose();
       cradleDark.dispose();
       wishScrollPaper.dispose();
       vermilionWax.dispose();
       vermilionWaxFace.dispose();
       vermilionRuby.dispose();
       wishFilament.dispose();
+      horologicalStarGold.dispose();
+      wishRingGlow.dispose();
       contactShadow.dispose();
       hitProxy.dispose();
     },
