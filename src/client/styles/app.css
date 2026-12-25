@@ -165,9 +165,7 @@
 
 /* Minimal 3-Zone Observatory HUD */
 .observatory-hud {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
+  display: contents;
 }
 
 .hud-top-row {
@@ -195,11 +193,6 @@
 }
 
 .hud-timelock-notice {
-  position: fixed;
-  z-index: 30;
-  left: 50%;
-  bottom: max(136px, calc(env(safe-area-inset-bottom, 0px) + 120px));
-  transform: translateX(-50%);
   pointer-events: none;
   display: inline-flex;
   align-items: center;

@@ -206,7 +206,7 @@ export function createPrecisionMaterialBank(): PrecisionMaterialBank {
     metalness: 0.0,
     clearcoat: 0.1,
     transparent: true,
-    opacity: 0.9,
+    opacity: 0.68,
     side: THREE.DoubleSide,
   });
 

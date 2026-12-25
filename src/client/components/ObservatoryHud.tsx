@@ -354,19 +354,6 @@ export function ObservatoryHud({
           </div>
         )}
 
-        {/* Time-Lock Guard Notice (only for sealed real capsules before Jan 1, 2027 00:00 IST) */}
-        {!hideControls && lockNotice && (
-          <div
-            key={lockNotice.tick}
-            className="hud-timelock-notice"
-            role="status"
-            aria-live="polite"
-          >
-            <LockNoticeIcon />
-            <span>{lockNotice.message}</span>
-          </div>
-        )}
-
         {/* Non-WebGL Static Fallback */}
         {!hideControls && !metrics.webglSupported && (
           <div className="hud-static-fallback" role="region" aria-label="Capsule silhouette">
@@ -393,6 +380,18 @@ export function ObservatoryHud({
         {/* 3. Bottom-Center Floating Tactile Liquid Glass Dock */}
         {!hideControls && (
           <div className="hud-bottom-dock">
+            {lockNotice && (
+              <div
+                key={lockNotice.tick}
+                className="hud-timelock-notice"
+                role="status"
+                aria-live="polite"
+              >
+                <LockNoticeIcon />
+                <span>{lockNotice.message}</span>
+              </div>
+            )}
+
             {stage === "inside" && activeChamber !== null && (
               <div className="hud-contextual-pill">
                 <GlassButton

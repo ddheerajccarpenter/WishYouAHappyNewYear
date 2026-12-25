@@ -95,13 +95,11 @@ function createEnvelopeFlapGeometry(width: number, drop: number, thickness: numb
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: thickness,
     bevelEnabled: true,
-    bevelThickness: 0.0012,
-    bevelSize: 0.0014,
+    bevelThickness: 0.0006,
+    bevelSize: 0.0006,
     bevelSegments: 2,
   });
-  geo.center();
-  // Re-align top crease line back to y = 0 in pivot-local coordinates
-  geo.translate(0, -drop * 0.5, 0);
+  geo.translate(0, 0, -thickness * 0.5);
   return geo;
 }
 
@@ -802,30 +800,30 @@ export class PrecisionCapsuleRig {
     this.chamberObjectHitMeshes.push(envelopePocket);
 
     const pocketInteriorShadow = new THREE.Mesh(
-      new THREE.BoxGeometry(envelopeWidth - 0.02, 0.018, 0.005),
+      new THREE.BoxGeometry(envelopeWidth - 0.044, 0.012, 0.001),
       this.materials.cradleDark,
     );
-    pocketInteriorShadow.position.set(0, envelopeHeight * 0.5 - 0.008, 0.0045);
+    pocketInteriorShadow.position.set(0, envelopeHeight * 0.5 - 0.008, 0.0064);
 
     // Folded warm bone-paper sheet tucked inside pocket
     const letterInsertMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(envelopeWidth - 0.026, envelopeHeight - 0.02, 0.0036),
+      new THREE.BoxGeometry(envelopeWidth - 0.03, envelopeHeight - 0.022, 0.0026),
       this.materials.innerLetterPaper,
     );
     letterInsertMesh.userData = { chamber: 2, isChamberObject: true };
     this.chamberObjectHitMeshes.push(letterInsertMesh);
     this.letterInsertGroup.add(letterInsertMesh);
-    this.letterInsertGroup.position.set(0, 0, 0.004);
+    this.letterInsertGroup.position.set(0, 0, 0.007);
 
     // Dedicated hinged top-flap pivot along the envelope's upper crease line
     const flapMesh = new THREE.Mesh(
-      createEnvelopeFlapGeometry(envelopeWidth, 0.118, 0.0028),
+      createEnvelopeFlapGeometry(envelopeWidth - 0.004, 0.116, 0.0024),
       this.materials.envelopeFlapPaper,
     );
     flapMesh.userData = { chamber: 2, isChamberObject: true };
     this.chamberObjectHitMeshes.push(flapMesh);
     this.envelopeFlapPivot.add(flapMesh);
-    this.envelopeFlapPivot.position.set(0, envelopeHeight * 0.5, 0.0072);
+    this.envelopeFlapPivot.position.set(0, envelopeHeight * 0.5, 0.0095);
 
     // Glossy vermilion wax seal resting cleanly over the closed flap apex
     const sealOuterRing = new THREE.Mesh(
@@ -852,7 +850,7 @@ export class PrecisionCapsuleRig {
     this.chamberObjectHitMeshes.push(sealFace);
 
     this.waxSealGroup.add(sealOuterRing, sealBase, sealFace);
-    this.waxSealGroup.position.set(0, -0.008, 0.012);
+    this.waxSealGroup.position.set(0, -0.008, 0.0135);
 
     this.envelopeAssembly.add(
       envelopePocket,
@@ -1322,8 +1320,8 @@ export class PrecisionCapsuleRig {
       this.presetPolarTarget = THREE.MathUtils.degToRad(84);
       this.presetAzimuthTarget = 0.06;
     } else if (this.activeChamber === 3) {
-      this.targetLookY = this.stage === "opened" ? -0.4 : -0.46;
-      this.presetDistTarget = (isMobile ? 1.94 : 1.32) * drawerPad;
+      this.targetLookY = this.stage === "opened" ? -0.44 : -0.52;
+      this.presetDistTarget = (isMobile ? 2.08 : 1.44) * drawerPad;
       this.presetPolarTarget = THREE.MathUtils.degToRad(78);
       this.presetAzimuthTarget = 0.04;
     } else if (isExploded) {
@@ -1543,7 +1541,7 @@ export class PrecisionCapsuleRig {
     const e = this.explodeCurrent;
 
     const isoTarget = this.activeChamber !== null ? 1 : 0;
-    const isoLerp = 1 - Math.exp(-(animateMotion ? 8.5 : 30) * dt);
+    const isoLerp = 1 - Math.exp(-(animateMotion ? 10 : 35) * dt);
     this.isolationCurrent += (isoTarget - this.isolationCurrent) * isoLerp;
     if (Math.abs(isoTarget - this.isolationCurrent) < 0.002) {
       this.isolationCurrent = isoTarget;
@@ -1551,6 +1549,7 @@ export class PrecisionCapsuleRig {
     const iso = this.isolationCurrent;
     const focusChamber = this.activeChamber ?? this.lastIsolatedChamber;
     const slideDist = 1.68;
+    const thresholdFade = Math.max(0, 1 - iso * 2.25);
 
     // Helper computes position Y + fade alpha for every assembly smoothly
     const applyIsolation = (
@@ -1564,35 +1563,37 @@ export class PrecisionCapsuleRig {
       if (focusChamber !== null && iso > 0.001) {
         if (role === "lower") {
           isolatedY = -slideDist;
-          targetAlpha = 1 - iso;
+          targetAlpha = thresholdFade;
         } else if (role === "upper") {
           isolatedY = slideDist;
-          targetAlpha = 1 - iso;
+          targetAlpha = thresholdFade;
         } else if (role === "ch1Sleeve") {
           isolatedY = focusChamber === 1 ? 0 : slideDist;
-          targetAlpha = 1 - iso;
+          targetAlpha = thresholdFade;
         } else if (role === "ch1Core") {
           isolatedY = focusChamber === 1 ? 0 : slideDist;
-          targetAlpha = focusChamber === 1 ? 1 : 1 - iso;
+          targetAlpha = focusChamber === 1 ? 1 : thresholdFade;
         } else if (role === "ch2Sleeve") {
           isolatedY = focusChamber === 2 ? 0 : focusChamber === 1 ? -slideDist : slideDist;
-          targetAlpha = 1 - iso;
+          targetAlpha = thresholdFade;
         } else if (role === "ch2Core") {
           isolatedY = focusChamber === 2 ? 0 : focusChamber === 1 ? -slideDist : slideDist;
-          targetAlpha = focusChamber === 2 ? 1 : 1 - iso;
+          targetAlpha = focusChamber === 2 ? 1 : thresholdFade;
         } else if (role === "ch3Sleeve") {
           isolatedY = focusChamber === 3 ? 0 : -slideDist;
-          targetAlpha = 1 - iso;
+          targetAlpha = thresholdFade;
         } else if (role === "ch3Core") {
           isolatedY = focusChamber === 3 ? 0 : -slideDist;
-          targetAlpha = focusChamber === 3 ? 1 : 1 - iso;
+          targetAlpha = focusChamber === 3 ? 1 : thresholdFade;
         }
       }
 
       // When activeChamber switches directly between chambers while iso=1, fade smoothly using per-group alpha
       const groupRec = this.fadeGroups.get(group);
       const prevAlpha = groupRec ? groupRec.alpha : 1;
-      const nextAlpha = prevAlpha + (targetAlpha - prevAlpha) * (1 - Math.exp(-(animateMotion ? 11 : 35) * dt));
+      const nextAlpha =
+        prevAlpha +
+        (targetAlpha - prevAlpha) * (1 - Math.exp(-(animateMotion ? 16 : 40) * dt));
 
       group.position.y = THREE.MathUtils.lerp(overviewY, isolatedY, iso);
       this.setFadeGroupAlpha(group, nextAlpha);
@@ -1625,7 +1626,7 @@ export class PrecisionCapsuleRig {
     }
     this.externalRodsGroup.position.y = 0.255 * e;
     this.externalRodsGroup.scale.y = 1 + 0.63 * e;
-    this.setFadeGroupAlpha(this.externalRodsGroup, 1 - iso * 1.25);
+    this.setFadeGroupAlpha(this.externalRodsGroup, thresholdFade);
 
     // 5. Tactile Lock Shake (for locked real capsules when user tries to open an interior item)
     let shakeOffsetX = 0;
@@ -1690,7 +1691,7 @@ export class PrecisionCapsuleRig {
     );
 
     // Wax seal pop & dissolve
-    this.waxSealGroup.position.z = 0.012 + tSeal * 0.09;
+    this.waxSealGroup.position.z = 0.0135 + tSeal * 0.09;
     this.waxSealGroup.position.y = -0.008 + tSeal * 0.02;
     this.waxSealGroup.rotation.x = -tSeal * 0.42;
     const ch2Alpha = this.fadeGroups.get(this.chamber02CoreGroup)?.alpha ?? 1;
@@ -1706,7 +1707,7 @@ export class PrecisionCapsuleRig {
     this.envelopeFlapPivot.rotation.x = -tFlap * THREE.MathUtils.degToRad(165);
 
     // Folded warm bone paper slides upward out of envelope pocket toward camera
-    this.letterInsertGroup.position.set(0, tLetter * 0.23, 0.004 + tLetter * 0.14);
+    this.letterInsertGroup.position.set(0, tLetter * 0.23, 0.007 + tLetter * 0.14);
     this.letterInsertGroup.rotation.x = tLetter * 0.08;
 
     // 8. Chamber 03 Wish Core & Sculpted Faceted 3D Star Pop-Up Choreography
