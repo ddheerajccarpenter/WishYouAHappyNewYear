@@ -167,12 +167,12 @@
 .observatory-hud {
   position: fixed;
   inset: 0;
-  z-index: 10;
   pointer-events: none;
 }
 
 .hud-top-row {
   position: fixed;
+  z-index: 10;
   top: max(clamp(18px, 2.6vw, 34px), env(safe-area-inset-top, 0px));
   left: max(clamp(20px, 3vw, 40px), env(safe-area-inset-left, 0px));
   right: max(clamp(20px, 3vw, 40px), env(safe-area-inset-right, 0px));
@@ -182,6 +182,51 @@
   gap: 1.25rem;
   pointer-events: none;
   animation: hudRiseIn 360ms var(--ease-out) both;
+}
+
+.hud-exit-center {
+  position: fixed;
+  z-index: 30;
+  left: 50%;
+  top: max(clamp(18px, 2.6vw, 34px), env(safe-area-inset-top, 0px));
+  transform: translateX(-50%);
+  pointer-events: auto;
+  animation: hudPillTopEnter 220ms var(--ease-out) both;
+}
+
+.hud-timelock-notice {
+  position: fixed;
+  z-index: 30;
+  left: 50%;
+  bottom: max(136px, calc(env(safe-area-inset-bottom, 0px) + 120px));
+  transform: translateX(-50%);
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 9999px;
+  border: 1px solid rgba(217, 93, 57, 0.36);
+  background: rgba(14, 16, 22, 0.9);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--ink-bone);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+  animation: hudPillBottomEnter 220ms var(--ease-out) both;
+}
+
+.hud-timelock-notice svg {
+  color: var(--accent-vermilion);
+  flex-shrink: 0;
+}
+
+.hud-contextual-pill {
+  pointer-events: auto;
+  animation: hudPillBottomEnter 240ms var(--ease-out) both;
 }
 
 /* 1. Top-Left: Minimal 2027 Mark + Vermilion Dot */
@@ -286,6 +331,7 @@
 /* 2. Bottom-Left Minimal Editorial Anchor (Desktop only) */
 .hud-bottom-anchor {
   position: fixed;
+  z-index: 10;
   left: max(clamp(20px, 3vw, 40px), env(safe-area-inset-left, 0px));
   bottom: max(clamp(26px, 3.2vw, 38px), env(safe-area-inset-bottom, 0px));
   max-width: 280px;
@@ -307,6 +353,7 @@
 /* 3. Bottom-Center Floating Tactile Liquid Glass Dock */
 .hud-bottom-dock {
   position: fixed;
+  z-index: 28;
   left: 0;
   right: 0;
   margin-inline: auto;
@@ -515,6 +562,7 @@
 /* Static Non-WebGL Fallback */
 .hud-static-fallback {
   position: fixed;
+  z-index: 10;
   inset: 0;
   display: grid;
   place-items: center;
@@ -1717,17 +1765,575 @@
   }
 }
 
+@keyframes hudPillTopEnter {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+@keyframes hudPillBottomEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes photoPullInFromDepth {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes photoPushOutForward {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.07);
+  }
+}
+
+@keyframes photoPullInFromFront {
+  from {
+    opacity: 0;
+    transform: scale(1.07);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes photoPushOutBack {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+@keyframes noteSheetRise {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes wishFolioOpen {
+  from {
+    opacity: 0;
+    transform: rotateX(14deg) translateY(18px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: rotateX(0deg) translateY(0) scale(1);
+  }
+}
+
+@keyframes wishCoverUnfold {
+  0% {
+    opacity: 0.96;
+    transform: rotateY(0deg);
+  }
+  65% {
+    opacity: 0.65;
+    transform: rotateY(-88deg);
+  }
+  100% {
+    opacity: 0;
+    transform: rotateY(-108deg);
+  }
+}
+
+/* Chamber Dive-In Archival Overlays */
+.chamber-overlay-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: grid;
+  place-items: center;
+  padding: clamp(72px, 10vh, 96px) clamp(16px, 4vw, 48px) clamp(112px, 15vh, 138px);
+  background: radial-gradient(68% 64% at 50% 48%, rgba(7, 8, 11, 0.56) 0%, rgba(7, 8, 11, 0.84) 100%);
+  overscroll-behavior: contain;
+  animation: fadeEnter 200ms var(--ease-out) both;
+}
+
+.chamber-overlay-close {
+  position: fixed;
+  z-index: 29;
+  top: max(clamp(18px, 2.6vw, 34px), env(safe-area-inset-top, 0px));
+  right: max(clamp(20px, 3vw, 40px), env(safe-area-inset-right, 0px));
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
+  border: 1px solid rgba(241, 239, 234, 0.22);
+  background: rgba(14, 16, 22, 0.84);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--ink-bone);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 150ms var(--ease-out), border-color 150ms var(--ease-out), background-color 150ms var(--ease-out);
+}
+
+.chamber-overlay-close:not(:disabled):active {
+  transform: scale(0.96);
+}
+
+/* Chamber 01: Continuous Photo Viewer */
+.photo-viewer-shell {
+  width: min(560px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.photo-viewer-stage {
+  position: relative;
+  width: min(440px, 100%);
+  aspect-ratio: 4 / 5;
+  max-height: min(58dvh, 520px);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.photo-stage-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform, opacity;
+}
+
+.photo-stage-layer.is-enter-initial {
+  animation: photoPullInFromDepth 280ms var(--ease-out) both;
+}
+
+.photo-stage-layer.is-enter-forward {
+  animation: photoPullInFromDepth 340ms var(--ease-out) both;
+}
+
+.photo-stage-layer.is-exit-forward {
+  pointer-events: none;
+  animation: photoPushOutForward 320ms var(--ease-out) both;
+}
+
+.photo-stage-layer.is-enter-back {
+  animation: photoPullInFromFront 340ms var(--ease-out) both;
+}
+
+.photo-stage-layer.is-exit-back {
+  pointer-events: none;
+  animation: photoPushOutBack 320ms var(--ease-out) both;
+}
+
+.photo-viewer-img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 4px;
+  outline: 1px solid oklch(1 0 0 / 0.1);
+  outline-offset: -1px;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.56);
+  user-select: none;
+}
+
+.photo-viewer-meta {
+  width: min(440px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.photo-viewer-stamp {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.photo-stamp-date {
+  font-size: 0.72rem;
+  letter-spacing: 0.09em;
+  color: var(--ink-stone);
+}
+
+.photo-stamp-caption {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.24rem;
+  line-height: 1.2;
+  color: var(--ink-bone);
+  text-wrap: balance;
+}
+
+.photo-stamp-author {
+  font-size: 0.76rem;
+  color: rgba(241, 239, 234, 0.62);
+}
+
+.photo-viewer-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.photo-dots-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.photo-dot-btn {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: rgba(241, 239, 234, 0.28);
+  cursor: pointer;
+  transition: transform 160ms var(--ease-out), background-color 160ms var(--ease-out);
+}
+
+.photo-dot-btn.is-active {
+  background: var(--accent-vermilion);
+  transform: scale(1.25);
+}
+
+.photo-count-label {
+  font-size: 0.74rem;
+  letter-spacing: 0.06em;
+  color: var(--ink-stone);
+}
+
+.viewer-nav-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  border: 1px solid rgba(241, 239, 234, 0.16);
+  background: rgba(20, 23, 30, 0.78);
+  color: var(--ink-bone);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 150ms var(--ease-out), border-color 150ms var(--ease-out), background-color 150ms var(--ease-out);
+}
+
+.viewer-nav-btn:not(:disabled):active {
+  transform: scale(0.96);
+}
+
+.viewer-nav-btn--light {
+  border-color: rgba(24, 25, 29, 0.2);
+  background: rgba(24, 25, 29, 0.06);
+  color: #18191d;
+}
+
+/* Chamber 02: Warm Bone-Paper Letter Sheet */
+.note-sheet-card {
+  width: min(520px, 100%);
+  max-height: min(68dvh, 560px);
+  display: flex;
+  flex-direction: column;
+  background: #efece4;
+  color: #18191d;
+  border: 1px solid rgba(24, 25, 29, 0.14);
+  border-radius: 4px;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+  animation: noteSheetRise 380ms var(--ease-out) both;
+}
+
+.note-sheet-header {
+  padding: 1.1rem 1.35rem 0.9rem;
+  border-bottom: 1px solid rgba(24, 25, 29, 0.12);
+}
+
+.note-sheet-crest {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.note-crest-mark {
+  display: grid;
+  place-items: center;
+  color: var(--accent-vermilion);
+}
+
+.note-sheet-kicker {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.11em;
+  color: rgba(24, 25, 29, 0.62);
+}
+
+.note-sheet-date {
+  display: block;
+  font-size: 0.72rem;
+  color: rgba(24, 25, 29, 0.78);
+}
+
+.note-sheet-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.35rem 1.45rem 1.45rem;
+}
+
+.note-sheet-body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.68;
+  white-space: pre-wrap;
+  color: #18191d;
+}
+
+.note-sheet-signature {
+  margin-top: 1.35rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid rgba(24, 25, 29, 0.1);
+  font-family: var(--font-display);
+  font-size: 1.24rem;
+  color: rgba(24, 25, 29, 0.86);
+}
+
+.note-sheet-empty {
+  padding: 2rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.note-empty-copy {
+  margin: 0;
+  font-size: 0.92rem;
+  color: rgba(24, 25, 29, 0.72);
+}
+
+.overlay-pager-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 0.75rem 1.25rem;
+  border-top: 1px solid rgba(138, 137, 131, 0.22);
+  font-size: 0.76rem;
+}
+
+/* Chamber 03: Archival 2027 Wish Folder / Folio Reveal */
+.wish-folio-perspective {
+  width: min(520px, 100%);
+  perspective: 1400px;
+}
+
+.wish-folio-card {
+  position: relative;
+  max-height: min(68dvh, 540px);
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(168deg, #151822 0%, #0d0f15 100%);
+  color: var(--ink-bone);
+  border: 1px solid rgba(245, 208, 138, 0.3);
+  border-radius: 6px;
+  box-shadow:
+    0 28px 72px rgba(0, 0, 0, 0.64),
+    0 0 0 1px rgba(245, 208, 138, 0.08) inset;
+  overflow: hidden;
+  transform-origin: center top;
+  animation: wishFolioOpen 420ms var(--ease-out) both;
+}
+
+.wish-folio-cover-leaf {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: linear-gradient(145deg, #1c202d 0%, #101219 100%);
+  border-right: 1px solid rgba(245, 208, 138, 0.42);
+  transform-origin: left center;
+  pointer-events: none;
+  animation: wishCoverUnfold 540ms var(--ease-out) both;
+}
+
+.wish-folio-header {
+  padding: 1.25rem 1.4rem 1rem;
+  border-bottom: 1px solid rgba(245, 208, 138, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.wish-folio-emblem-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wish-folio-star-mark {
+  display: grid;
+  place-items: center;
+  color: #f5d08a;
+}
+
+.wish-folio-year {
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  color: #f5d08a;
+}
+
+.wish-folio-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.65rem 1.5rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.35rem;
+}
+
+.wish-folio-quote {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.42rem, 2.5vw, 1.85rem);
+  line-height: 1.28;
+  color: var(--ink-bone);
+  text-wrap: balance;
+}
+
+.wish-folio-footer-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid rgba(241, 239, 234, 0.1);
+}
+
+.wish-folio-author {
+  font-size: 0.86rem;
+  color: rgba(241, 239, 234, 0.82);
+}
+
+.wish-folio-tone-badge {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid rgba(245, 208, 138, 0.28);
+  color: #f5d08a;
+}
+
+.wish-folio-empty {
+  padding: 2rem 1.5rem;
+}
+
+.archival-empty-folio {
+  padding: 1.6rem 1.8rem;
+  border-radius: 6px;
+  border: 1px solid var(--hairline);
+  background: rgba(14, 16, 22, 0.92);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.85rem;
+  text-align: center;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .chamber-overlay-close:hover {
+    border-color: rgba(241, 239, 234, 0.42);
+    background: rgba(24, 28, 38, 0.94);
+  }
+  .viewer-nav-btn:hover {
+    border-color: rgba(241, 239, 234, 0.36);
+    background: rgba(34, 38, 48, 0.9);
+  }
+  .viewer-nav-btn--light:hover {
+    border-color: rgba(24, 25, 29, 0.4);
+    background: rgba(24, 25, 29, 0.12);
+  }
+  .photo-dot-btn:hover {
+    background: rgba(241, 239, 234, 0.56);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hud-top-row,
   .hud-bottom-anchor,
   .hud-bottom-dock,
+  .hud-exit-center,
+  .hud-timelock-notice,
+  .hud-contextual-pill,
   .modal-surface,
-  .archival-drawer {
+  .archival-drawer,
+  .note-sheet-card,
+  .wish-folio-card,
+  .photo-stage-layer.is-enter-initial,
+  .photo-stage-layer.is-enter-forward,
+  .photo-stage-layer.is-enter-back {
     animation-name: fadeEnter;
+    animation-duration: 180ms;
     animation-delay: 0ms;
+  }
+  .photo-stage-layer.is-exit-forward,
+  .photo-stage-layer.is-exit-back {
+    animation-name: fadeExit;
+    animation-duration: 150ms;
+  }
+  .wish-folio-cover-leaf {
+    display: none;
   }
   .vermilion-dot {
     animation: none;
+  }
+}
+
+@keyframes fadeExit {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
   }
 }
 
@@ -1754,6 +2360,9 @@
     right: max(16px, env(safe-area-inset-right, 0px));
     gap: 0.75rem;
   }
+  .hud-exit-center {
+    top: calc(max(16px, env(safe-area-inset-top, 0px)) + 52px);
+  }
   .hud-top-right {
     gap: 10px;
   }
@@ -1776,5 +2385,19 @@
   .field-row-2,
   .staged-photos-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .chamber-overlay-close {
+    top: calc(max(16px, env(safe-area-inset-top, 0px)) + 52px);
+    right: 16px;
+  }
+  .chamber-overlay-backdrop {
+    padding: 104px 16px 148px;
+  }
+  .photo-viewer-stage {
+    max-height: min(43dvh, 400px);
+  }
+  .note-sheet-card,
+  .wish-folio-card {
+    max-height: min(52dvh, 460px);
   }
 }

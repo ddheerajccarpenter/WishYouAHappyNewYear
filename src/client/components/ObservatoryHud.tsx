@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { GlassActionButton } from "@/components/liquid-glass/glass-action-button";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import {
@@ -31,7 +31,7 @@ function chamberToTab(ch: ChamberIndex | null): DockTabValue {
 
 function AllIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="7" y="3.5" width="10" height="4.5" rx="1.5" />
       <rect x="7" y="9.75" width="10" height="4.5" rx="1" />
       <rect x="7" y="16" width="10" height="4.5" rx="1.5" />
@@ -41,7 +41,7 @@ function AllIcon() {
 
 function PhotosIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="4.5" y="4.5" width="15" height="15" rx="2" />
       <path d="m7.5 15.5 3.5-3.5 3 2.5 2.5-2 2 3" />
       <circle cx="9" cy="9.2" r="1.1" />
@@ -51,7 +51,7 @@ function PhotosIcon() {
 
 function NoteIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="4" y="6" width="16" height="12" rx="2" />
       <path d="m4.5 7 7.5 5 7.5-5" />
       <circle cx="12" cy="12.5" r="1.6" fill="#D95D39" stroke="none" />
@@ -61,7 +61,7 @@ function NoteIcon() {
 
 function WishIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 3.5v17" />
       <path d="M8.5 7c2 1.8 5 1.8 7 0" />
       <path d="M8.5 12c2 1.8 5 1.8 7 0" />
@@ -70,9 +70,63 @@ function WishIcon() {
   );
 }
 
+function ArrowLeftIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="rtl:-scale-x-100"
+      aria-hidden="true"
+    >
+      <path d="M19 12H5" />
+      <path d="m12 19-7-7 7-7" />
+    </svg>
+  );
+}
+
+function OpenPhotosPillIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="4.5" y="4.5" width="15" height="15" rx="2" />
+      <path d="m7.5 15.5 3.5-3.5 3 2.5 2.5-2 2 3" />
+      <circle cx="9" cy="9.2" r="1.1" />
+    </svg>
+  );
+}
+
+function OpenNotePillIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="4" y="6" width="16" height="12" rx="2" />
+      <path d="m4.5 7 7.5 5 7.5-5" />
+    </svg>
+  );
+}
+
+function OpenWishPillIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m12 3 2.1 6.9 6.9 2.1-6.9 2.1-2.1 6.9-2.1-6.9-6.9-2.1 6.9-2.1Z" />
+    </svg>
+  );
+}
+
+function LockNoticeIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
+  );
+}
+
 function ExplodeIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 3v4M9.5 5.5 12 3l2.5 2.5" />
       <path d="M6 10h12M6 14h12" />
       <path d="M12 21v-4M9.5 18.5 12 21l2.5-2.5" />
@@ -82,7 +136,7 @@ function ExplodeIcon() {
 
 function CollapseIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 9V4M9.5 6.5 12 9l2.5-2.5" />
       <path d="M6 12h12" />
       <path d="M12 15v5M9.5 17.5 12 15l2.5 2.5" />
@@ -92,7 +146,7 @@ function CollapseIcon() {
 
 function LightingRigIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="4" />
       <path d="M12 3v2M12 19v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M3 12h2M19 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
     </svg>
@@ -101,7 +155,7 @@ function LightingRigIcon() {
 
 function OrbitResetIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M20 12a8 8 0 1 1-2.34-5.66" />
       <path d="M20 4v4h-4" />
     </svg>
@@ -110,7 +164,7 @@ function OrbitResetIcon() {
 
 function KeyIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="8" cy="14" r="4" />
       <path d="M11.2 11.2 19.5 4.5M17.5 6.5l2 2" />
     </svg>
@@ -170,8 +224,12 @@ export function ObservatoryHud({
     setExplodeProgress,
     exploded,
     setExploded,
+    stage,
     activeChamber,
-    setActiveChamber,
+    enterChamber,
+    openActiveChamber,
+    exitToOverview,
+    lockNotice,
     lightingRig,
     cycleLightingRig,
     autoOrbit,
@@ -181,12 +239,24 @@ export function ObservatoryHud({
 
   const tabValue = chamberToTab(activeChamber);
 
+  useEffect(() => {
+    if (hideControls || stage !== "inside") return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      e.preventDefault();
+      exitToOverview();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [hideControls, stage, exitToOverview]);
+
   const handleTabChange = (next: DockTabValue) => {
     const ch = TAB_TO_CHAMBER[next];
     if (ch === null) {
-      resetView();
+      exitToOverview();
     } else {
-      setActiveChamber(ch);
+      enterChamber(ch);
     }
   };
 
@@ -230,7 +300,7 @@ export function ObservatoryHud({
                 <GlassButtonGroupItem
                   aria-label={exploded ? "Collapse capsule" : "Explode capsule"}
                   aria-pressed={exploded}
-                  disabled={!metrics.webglSupported}
+                  disabled={!metrics.webglSupported || stage !== "overview"}
                   onClick={() => setExploded(!exploded)}
                   title={exploded ? "Collapse capsule" : "Explode capsule"}
                 >
@@ -266,6 +336,37 @@ export function ObservatoryHud({
           )}
         </header>
 
+        {/* Minimal Top-Center ← Exit Liquid Glass Button when inside or opened */}
+        {!hideControls && stage !== "overview" && (
+          <div className="hud-exit-center">
+            <GlassButton
+              size="md"
+              material="tinted"
+              surface="hybrid"
+              icon={<ArrowLeftIcon />}
+              iconPosition="start"
+              className="bg-[#141720]/88 text-[#F1EFEA]"
+              aria-label="Exit chamber view"
+              onClick={exitToOverview}
+            >
+              Exit
+            </GlassButton>
+          </div>
+        )}
+
+        {/* Time-Lock Guard Notice (only for sealed real capsules before Jan 1, 2027 00:00 IST) */}
+        {!hideControls && lockNotice && (
+          <div
+            key={lockNotice.tick}
+            className="hud-timelock-notice"
+            role="status"
+            aria-live="polite"
+          >
+            <LockNoticeIcon />
+            <span>{lockNotice.message}</span>
+          </div>
+        )}
+
         {/* Non-WebGL Static Fallback */}
         {!hideControls && !metrics.webglSupported && (
           <div className="hud-static-fallback" role="region" aria-label="Capsule silhouette">
@@ -282,8 +383,8 @@ export function ObservatoryHud({
           </div>
         )}
 
-        {/* 2. Bottom-Left Minimal Poetic Anchor (Desktop only) */}
-        {!hideControls && (
+        {/* 2. Bottom-Left Minimal Editorial Anchor (Desktop only, overview only) */}
+        {!hideControls && stage === "overview" && (
           <div className="hud-bottom-anchor" aria-hidden="false">
             <h1 className="editorial-headline">{anchorText}</h1>
           </div>
@@ -292,32 +393,62 @@ export function ObservatoryHud({
         {/* 3. Bottom-Center Floating Tactile Liquid Glass Dock */}
         {!hideControls && (
           <div className="hud-bottom-dock">
-            <div
-              className="dock-scrubber-row"
-              role="group"
-              aria-label="Continuous explode control"
-            >
-              <span className="dock-scrubber-glyph">
-                <ClosedGlyph />
-              </span>
-              <div className="dock-scrubber-slider">
-                <RangeSlider
-                  size="sm"
-                  min={0}
-                  max={100}
-                  step={1}
-                  label=""
-                  showValue={false}
-                  theme="dark"
-                  color="#D95D39"
-                  value={Math.round(explodeProgress * 100)}
-                  onChange={(val) => setExplodeProgress(val / 100)}
-                />
+            {stage === "inside" && activeChamber !== null && (
+              <div className="hud-contextual-pill">
+                <GlassButton
+                  size="md"
+                  material="tinted"
+                  surface="hybrid"
+                  icon={
+                    activeChamber === 1 ? (
+                      <OpenPhotosPillIcon />
+                    ) : activeChamber === 2 ? (
+                      <OpenNotePillIcon />
+                    ) : (
+                      <OpenWishPillIcon />
+                    )
+                  }
+                  iconPosition="start"
+                  className="bg-[#181B24]/90 text-[#F1EFEA]"
+                  onClick={() => openActiveChamber()}
+                >
+                  {activeChamber === 1
+                    ? "Open Photo"
+                    : activeChamber === 2
+                      ? "Open Note"
+                      : "Open Wish"}
+                </GlassButton>
               </div>
-              <span className="dock-scrubber-glyph">
-                <OpenGlyph />
-              </span>
-            </div>
+            )}
+
+            {stage === "overview" && (
+              <div
+                className="dock-scrubber-row"
+                role="group"
+                aria-label="Continuous explode control"
+              >
+                <span className="dock-scrubber-glyph">
+                  <ClosedGlyph />
+                </span>
+                <div className="dock-scrubber-slider">
+                  <RangeSlider
+                    size="sm"
+                    min={0}
+                    max={100}
+                    step={1}
+                    label=""
+                    showValue={false}
+                    theme="dark"
+                    color="#D95D39"
+                    value={Math.round(explodeProgress * 100)}
+                    onChange={(val) => setExplodeProgress(val / 100)}
+                  />
+                </div>
+                <span className="dock-scrubber-glyph">
+                  <OpenGlyph />
+                </span>
+              </div>
+            )}
 
             <div className="dock-primary-row">
               <div className="dock-tabbar-slot">

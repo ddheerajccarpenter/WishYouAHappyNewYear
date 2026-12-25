@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { computeCountdown } from "../src/client/lib/countdown";
+import {
+  clampPhotoIndex,
+  getPreviewChamberContent,
+  resolveOpenAttempt,
+  stepPhotoIndex,
+} from "../src/client/lib/chamberContent";
 import { DEFAULT_CUSTOMIZATION, CustomizationSchema } from "../src/shared/customization";
 import { RELEASE_AT_ISO, RELEASE_AT_MS } from "../src/shared/constants";
 
@@ -41,5 +47,28 @@ describe("Shared customization & New Year 2027 countdown", () => {
     expect(snap.minutes).toBe(0);
     expect(snap.seconds).toBe(0);
     expect(snap.totalRemainingMs).toBe(0);
+  });
+
+  it("enforces time-lock privacy guard and cycles chamber photo indices cleanly", () => {
+    const lockedAttempt = resolveOpenAttempt(1, true);
+    expect(lockedAttempt.allowed).toBe(false);
+    expect(lockedAttempt.nextStage).toBe("inside");
+    expect(lockedAttempt.lockMessage).toContain("Jan 1, 2027");
+
+    const unlockedAttempt = resolveOpenAttempt(2, false);
+    expect(unlockedAttempt.allowed).toBe(true);
+    expect(unlockedAttempt.nextStage).toBe("opened");
+    expect(unlockedAttempt.lockMessage).toBeNull();
+
+    expect(resolveOpenAttempt(null, false).nextStage).toBe("overview");
+
+    expect(clampPhotoIndex(-1, 3)).toBe(2);
+    expect(stepPhotoIndex(2, 1, 3)).toBe(0);
+    expect(stepPhotoIndex(0, -1, 3)).toBe(2);
+
+    const preview = getPreviewChamberContent();
+    expect(preview.photos.length).toBe(3);
+    expect(preview.notes.length).toBe(1);
+    expect(preview.wishes.length).toBe(1);
   });
 });

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Ban,
@@ -44,6 +44,7 @@ export function ManageCapsuleDrawer({
   onClose: () => void;
 }) {
   const { setCapsuleCustomization, setDrawerOpen } = useThreeStage();
+  const wasOpenRef = useRef(false);
 
   const [checkingSession, setCheckingSession] = useState(true);
   const [recoveryInput, setRecoveryInput] = useState(initialCode ?? "");
@@ -71,12 +72,20 @@ export function ManageCapsuleDrawer({
   useEffect(() => {
     setDrawerOpen(isOpen);
     if (!isOpen) {
-      setCapsuleCustomization(DEFAULT_CUSTOMIZATION, false);
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false;
+        setCapsuleCustomization(DEFAULT_CUSTOMIZATION, false, false);
+      }
       return;
     }
 
+    wasOpenRef.current = true;
     if (ownerData && draftCustomization) {
-      setCapsuleCustomization(draftCustomization, ownerData.capsule.isUnlocked);
+      setCapsuleCustomization(
+        draftCustomization,
+        ownerData.capsule.isUnlocked,
+        !ownerData.capsule.isUnlocked,
+      );
     }
   }, [isOpen, ownerData, draftCustomization, setCapsuleCustomization, setDrawerOpen]);
 

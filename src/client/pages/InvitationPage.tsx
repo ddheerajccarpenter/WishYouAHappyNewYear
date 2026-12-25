@@ -9,9 +9,15 @@ import type {
 } from "../../shared/contracts";
 import { DEFAULT_CUSTOMIZATION } from "../../shared/customization";
 import { ApiError, fetchInvitation, fetchInvitationCollection } from "../lib/api";
+import type {
+  ChamberNoteItem,
+  ChamberPhotoItem,
+  ChamberWishItem,
+} from "../lib/chamberContent";
 import { subscribeCapsuleBroadcast } from "../lib/supabaseRealtime";
 import type { ChamberIndex } from "../three/capsuleScene";
 import { useThreeStage } from "../three/ThreeStageProvider";
+import { ChamberOverlays } from "../components/ChamberOverlays";
 import {
   MemoryContributionModal,
   MysteryBoxModal,
@@ -28,8 +34,11 @@ export function InvitationPage() {
   const {
     activeChamber,
     setActiveChamber,
+    exitToOverview,
     setExploded,
     setCapsuleCustomization,
+    setLiveBindings,
+    setStageContent,
     setDrawerOpen,
   } = useThreeStage();
 
@@ -97,12 +106,74 @@ export function InvitationPage() {
     loadInvitation();
   }, [loadInvitation]);
 
+  // Sync capsule customization, time-lock guard, and chamber content strictly by release gate
   useEffect(() => {
-    setCapsuleCustomization(
-      capsule?.customization ?? DEFAULT_CUSTOMIZATION,
-      Boolean(capsule?.isUnlocked),
+    if (!capsule) {
+      setCapsuleCustomization(DEFAULT_CUSTOMIZATION, false, true);
+      setStageContent({ photos: [], notes: [], wishes: [] });
+      setLiveBindings({ photoUrls: [], noteHasText: false, wishHasText: false });
+      return;
+    }
+
+    const isUnlocked = Boolean(capsule.isUnlocked);
+    setCapsuleCustomization(capsule.customization, isUnlocked, !isUnlocked);
+
+    if (!isUnlocked || !collection) {
+      // Strictly never expose private user content before Jan 1, 2027 00:00 IST
+      setStageContent({ photos: [], notes: [], wishes: [] });
+      setLiveBindings({
+        photoUrls: [],
+        noteHasText: capsule.counts.mysteryBoxes > 0,
+        wishHasText: capsule.counts.wishes > 0,
+      });
+      return;
+    }
+
+    const unlockedPhotos: ChamberPhotoItem[] = collection.memories.flatMap((entry) =>
+      entry.photos.map((photo, idx) => ({
+        id: photo.id,
+        url: photo.url,
+        caption: photo.caption,
+        dateLabel: entry.memoryDate || `PRINT 0${idx + 1}`,
+        contributorName: entry.contributorName,
+      })),
     );
-  }, [capsule, setCapsuleCustomization]);
+
+    const unlockedNotes: ChamberNoteItem[] = collection.mysteryBoxes.map((box) => ({
+      id: box.id,
+      message: box.message,
+      contributorName: box.contributorName,
+      dateLabel: new Date(box.createdAt).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      }).toUpperCase(),
+      envelopeStyle: box.envelopeStyle,
+    }));
+
+    const unlockedWishes: ChamberWishItem[] = collection.wishes.map((wish) => ({
+      id: wish.id,
+      wishText: wish.wishText,
+      contributorName: wish.contributorName,
+      starTone: wish.starTone,
+    }));
+
+    setStageContent({
+      photos: unlockedPhotos,
+      notes: unlockedNotes,
+      wishes: unlockedWishes,
+      emptyLabels: {
+        photos: "No photos were sealed in Chamber 01 before midnight.",
+        notes: "No notes were sealed in Chamber 02 before midnight.",
+        wishes: "No wishes were inscribed in Chamber 03 before midnight.",
+      },
+    });
+    setLiveBindings({
+      photoUrls: unlockedPhotos.map((p) => p.url),
+      noteHasText: unlockedNotes.length > 0,
+      wishHasText: unlockedWishes.length > 0,
+    });
+  }, [capsule, collection, setCapsuleCustomization, setStageContent, setLiveBindings]);
 
   useEffect(() => {
     setDrawerOpen(collectionDrawerOpen);
@@ -173,16 +244,22 @@ export function InvitationPage() {
   };
 
   const replayReveal = () => {
+    exitToOverview();
     setExploded(false);
     window.setTimeout(() => {
       setExploded(true);
     }, 240);
   };
 
+  const goHome = () => {
+    exitToOverview();
+    navigate("/");
+  };
+
   if (loading) {
     return (
       <div className="observatory-page">
-        <ObservatoryHud hideControls onWordmarkClick={() => navigate("/")} />
+        <ObservatoryHud hideControls onWordmarkClick={goHome} />
         <div className="hud-center-notice">
           <div className="archival-card" aria-busy="true">
             <div className="skeleton-line short" />
@@ -197,7 +274,7 @@ export function InvitationPage() {
     const isRevoked = errorState?.code === "INVITATION_REVOKED";
     return (
       <div className="observatory-page">
-        <ObservatoryHud hideControls onWordmarkClick={() => navigate("/")} />
+        <ObservatoryHud hideControls onWordmarkClick={goHome} />
         <div className="hud-center-notice">
           <div className="archival-card archival-stack">
             <StatusNotice
@@ -254,8 +331,8 @@ export function InvitationPage() {
         onCountdownReached={() => {
           if (!capsule.isUnlocked) loadInvitation();
         }}
-        onWordmarkClick={() => navigate("/")}
-        hideControls={collectionDrawerOpen}
+        onWordmarkClick={goHome}
+        hideControls={collectionDrawerOpen || activeModal !== null}
         customActionSlot={
           capsule.isUnlocked ? (
             <>
@@ -314,6 +391,8 @@ export function InvitationPage() {
           )
         }
       />
+
+      <ChamberOverlays disabled={collectionDrawerOpen || activeModal !== null} />
 
       <MemoryContributionModal
         isOpen={activeModal === "memory"}

@@ -3,8 +3,10 @@ import { useNavigate } from "react-router-dom";
 import { RELEASE_AT_ISO } from "../../shared/constants";
 import { DEFAULT_CUSTOMIZATION } from "../../shared/customization";
 import { fetchGreeting } from "../lib/api";
+import { getPreviewChamberContent } from "../lib/chamberContent";
 import { useThreeStage } from "../three/ThreeStageProvider";
 import { CapsuleAccessDialog } from "../components/CapsuleAccessDialog";
+import { ChamberOverlays } from "../components/ChamberOverlays";
 import { CreateCapsuleDrawer } from "../components/CreateCapsuleDrawer";
 import { ManageCapsuleDrawer } from "../components/ManageCapsuleDrawer";
 import { ObservatoryHud } from "../components/ObservatoryHud";
@@ -17,7 +19,15 @@ export function LandingPage({
   initialRecoveryCode?: string | null;
 }) {
   const navigate = useNavigate();
-  const { activeChamber, setCapsuleCustomization, setActiveChamber, setExploded } = useThreeStage();
+  const {
+    activeChamber,
+    setCapsuleCustomization,
+    setLiveBindings,
+    setStageContent,
+    setActiveChamber,
+    setExploded,
+    exitToOverview,
+  } = useThreeStage();
 
   const [serverTimeMs, setServerTimeMs] = useState<number | undefined>(undefined);
   const [releaseAt, setReleaseAt] = useState<string>(RELEASE_AT_ISO);
@@ -39,9 +49,16 @@ export function LandingPage({
   useEffect(() => {
     document.title = "2027 Capsule · Some moments stay.";
     if (!activeDrawer) {
-      setCapsuleCustomization(DEFAULT_CUSTOMIZATION, false);
+      const preview = getPreviewChamberContent();
+      setCapsuleCustomization(DEFAULT_CUSTOMIZATION, false, false);
+      setStageContent(preview);
+      setLiveBindings({
+        photoUrls: preview.photos.map((p) => p.url),
+        noteHasText: false,
+        wishHasText: false,
+      });
     }
-  }, [activeDrawer, setCapsuleCustomization]);
+  }, [activeDrawer, setCapsuleCustomization, setStageContent, setLiveBindings]);
 
   useEffect(() => {
     let active = true;
@@ -71,11 +88,13 @@ export function LandingPage({
   };
 
   const openCreateDrawer = (initialStep = 0) => {
+    exitToOverview();
     setCreateInitialStep(initialStep);
     setActiveDrawer("create");
   };
 
   const openManageDrawer = (code: string | null = null) => {
+    exitToOverview();
     setManageRecoveryCode(code);
     setActiveDrawer("manage");
   };
@@ -86,13 +105,21 @@ export function LandingPage({
         anchorText="Some moments stay."
         unlockAt={releaseAt}
         serverTimeMs={serverTimeMs}
-        onWordmarkClick={closeActiveDrawer}
+        onWordmarkClick={() => {
+          if (activeDrawer !== null) {
+            closeActiveDrawer();
+          } else {
+            exitToOverview();
+          }
+        }}
         onPrimaryAction={() => openCreateDrawer(0)}
         onOpenAccess={() => setAccessOpen(true)}
         primaryLabel="Seal"
         sealResetKey={sealResetKey}
         hideControls={activeDrawer !== null}
       />
+
+      <ChamberOverlays disabled={activeDrawer !== null || accessOpen} />
 
       <CapsuleAccessDialog
         isOpen={accessOpen}

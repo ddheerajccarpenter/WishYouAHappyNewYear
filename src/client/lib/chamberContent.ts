@@ -1,3 +1,32 @@
+export type StagePhase = "overview" | "inside" | "opened";
+
+export function clampPhotoIndex(index: number, count: number): number {
+  if (count <= 0) return 0;
+  return ((index % count) + count) % count;
+}
+
+export function stepPhotoIndex(current: number, delta: 1 | -1, count: number): number {
+  if (count <= 0) return 0;
+  return clampPhotoIndex(current + delta, count);
+}
+
+export function resolveOpenAttempt(
+  activeChamber: 1 | 2 | 3 | null,
+  isTimeLocked: boolean,
+): { allowed: boolean; nextStage: StagePhase; lockMessage: string | null } {
+  if (activeChamber === null) {
+    return { allowed: false, nextStage: "overview", lockMessage: null };
+  }
+  if (isTimeLocked) {
+    return {
+      allowed: false,
+      nextStage: "inside",
+      lockMessage: "Unlocks Jan 1, 2027 · 00:00 IST",
+    };
+  }
+  return { allowed: true, nextStage: "opened", lockMessage: null };
+}
+
 export interface ChamberPhotoItem {
   id: string;
   url: string;

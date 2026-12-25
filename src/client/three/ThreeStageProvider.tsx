@@ -2,9 +2,15 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import * as THREE from "three";
 import { DEFAULT_CUSTOMIZATION, type CapsuleCustomization } from "../../shared/customization";
 import {
+  getPreviewChamberContent,
+  resolveOpenAttempt,
+  type ChamberStageContent,
+} from "../lib/chamberContent";
+import {
   PrecisionCapsuleRig,
   type ChamberIndex,
   type LiveCapsuleBindings,
+  type StagePhase,
 } from "./capsuleScene";
 import {
   createStudioSoftboxPMREM,
@@ -18,6 +24,12 @@ export interface PerformanceMetrics {
   droppedFrames: number;
   qualityTier: "high" | "balanced" | "low";
   webglSupported: boolean;
+  idlePaused?: boolean;
+}
+
+export interface LockNoticeState {
+  message: string;
+  tick: number;
 }
 
 const RIG_ORDER: StudioLightingRigKey[] = ["obsidian", "titanium", "tungsten"];
@@ -31,15 +43,31 @@ interface ThreeStageContextValue {
   setExplodeProgress: (progress: number) => void;
   exploded: boolean;
   setExploded: (exploded: boolean) => void;
+  stage: StagePhase;
   activeChamber: ChamberIndex | null;
   setActiveChamber: (chamber: ChamberIndex | null) => void;
+  enterChamber: (chamber: ChamberIndex) => void;
+  openActiveChamber: () => boolean;
+  closeOpenedOverlay: () => void;
+  exitToOverview: () => void;
+  activePhotoIndex: number;
+  setActivePhotoIndex: React.Dispatch<React.SetStateAction<number>>;
+  isTimeLocked: boolean;
+  lockNotice: LockNoticeState | null;
+  dismissLockNotice: () => void;
+  stageContent: ChamberStageContent;
+  setStageContent: (content: ChamberStageContent) => void;
   lightingRig: StudioLightingRigKey;
   setLightingRig: (rig: StudioLightingRigKey) => void;
   cycleLightingRig: () => void;
   autoOrbit: boolean;
   setAutoOrbit: (autoOrbit: boolean) => void;
   resetView: () => void;
-  setCapsuleCustomization: (customization: CapsuleCustomization, isUnlocked?: boolean) => void;
+  setCapsuleCustomization: (
+    customization: CapsuleCustomization,
+    isUnlocked?: boolean,
+    isTimeLocked?: boolean,
+  ) => void;
   setLiveBindings: (bindings: LiveCapsuleBindings) => void;
   triggerSealSequence: () => void;
   setDrawerOpen: (open: boolean) => void;
@@ -74,9 +102,12 @@ function readStoredMotion(): boolean {
 export function ThreeStageProvider({ children }: { children: React.ReactNode }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rigRef = useRef<PrecisionCapsuleRig | null>(null);
+  const wakeRendererRef = useRef<(() => void) | null>(null);
+  const lockTimerRef = useRef<number | null>(null);
 
   const customizationRef = useRef<CapsuleCustomization>(DEFAULT_CUSTOMIZATION);
   const unlockedRef = useRef(false);
+  const timeLockedRef = useRef(false);
   const drawerOpenRef = useRef(false);
   const bindingsRef = useRef<LiveCapsuleBindings>({
     photoUrls: [],
@@ -94,7 +125,14 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     typeof window !== "undefined" ? readStoredMotion() : true,
   );
   const [explodeProgress, setExplodeProgressState] = useState<number>(0);
+  const [stage, setStageState] = useState<StagePhase>("overview");
   const [activeChamber, setActiveChamberState] = useState<ChamberIndex | null>(null);
+  const [activePhotoIndex, setActivePhotoIndexState] = useState<number>(0);
+  const [isTimeLocked, setIsTimeLocked] = useState<boolean>(false);
+  const [lockNotice, setLockNotice] = useState<LockNoticeState | null>(null);
+  const [stageContent, setStageContentState] = useState<ChamberStageContent>(() =>
+    getPreviewChamberContent(),
+  );
   const [lightingRig, setLightingRigState] = useState<StudioLightingRigKey>("obsidian");
   const [autoOrbit, setAutoOrbitState] = useState<boolean>(true);
 
@@ -104,12 +142,17 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     droppedFrames: 0,
     qualityTier: "high",
     webglSupported,
+    idlePaused: false,
   });
 
   const explodeRef = useRef(explodeProgress);
   explodeRef.current = explodeProgress;
+  const stageRef = useRef(stage);
+  stageRef.current = stage;
   const activeChamberRef = useRef(activeChamber);
   activeChamberRef.current = activeChamber;
+  const activePhotoIndexRef = useRef(activePhotoIndex);
+  activePhotoIndexRef.current = activePhotoIndex;
   const lightingRigRef = useRef(lightingRig);
   lightingRigRef.current = lightingRig;
   const autoOrbitRef = useRef(autoOrbit);
@@ -122,10 +165,37 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
       customization: customizationRef.current,
       explodeProgress: explodeRef.current,
       activeChamber: activeChamberRef.current,
+      stage: stageRef.current,
+      activePhotoIndex: activePhotoIndexRef.current,
       lightingRig: lightingRigRef.current,
       autoOrbit: autoOrbitRef.current,
       isUnlocked: unlockedRef.current,
     });
+    wakeRendererRef.current?.();
+  }, []);
+
+  const dismissLockNotice = useCallback(() => {
+    if (lockTimerRef.current !== null) {
+      window.clearTimeout(lockTimerRef.current);
+      lockTimerRef.current = null;
+    }
+    setLockNotice(null);
+  }, []);
+
+  const triggerLockFeedback = useCallback((chamber: ChamberIndex, message: string) => {
+    rigRef.current?.triggerLockShake(chamber);
+    wakeRendererRef.current?.();
+    if (lockTimerRef.current !== null) {
+      window.clearTimeout(lockTimerRef.current);
+    }
+    setLockNotice({
+      message,
+      tick: Date.now(),
+    });
+    lockTimerRef.current = window.setTimeout(() => {
+      setLockNotice(null);
+      lockTimerRef.current = null;
+    }, 3200);
   }, []);
 
   const setMotionEnabled = useCallback((enabled: boolean) => {
@@ -135,6 +205,7 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     } catch {
       // Ignore storage errors
     }
+    wakeRendererRef.current?.();
   }, []);
 
   const setExplodeProgress = useCallback(
@@ -145,6 +216,8 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
       if (clamped < 0.05 && activeChamberRef.current !== null) {
         activeChamberRef.current = null;
         setActiveChamberState(null);
+        stageRef.current = "overview";
+        setStageState("overview");
       }
       syncRigConfig();
     },
@@ -156,29 +229,92 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
       const val = next ? 1 : 0;
       explodeRef.current = val;
       setExplodeProgressState(val);
-      if (!next) {
+      if (!next && activeChamberRef.current !== null) {
         activeChamberRef.current = null;
         setActiveChamberState(null);
+        stageRef.current = "overview";
+        setStageState("overview");
       }
       syncRigConfig();
     },
     [syncRigConfig],
   );
 
-  const setActiveChamber = useCallback(
-    (chamber: ChamberIndex | null) => {
+  const enterChamber = useCallback(
+    (chamber: ChamberIndex) => {
+      dismissLockNotice();
       activeChamberRef.current = chamber;
       setActiveChamberState(chamber);
-      if (chamber !== null && explodeRef.current < 0.85) {
-        explodeRef.current = 1;
-        setExplodeProgressState(1);
-      } else if (chamber === null && explodeRef.current > 0) {
-        explodeRef.current = 0;
-        setExplodeProgressState(0);
-      }
+      stageRef.current = "inside";
+      setStageState("inside");
       syncRigConfig();
     },
-    [syncRigConfig],
+    [dismissLockNotice, syncRigConfig],
+  );
+
+  const exitToOverview = useCallback(() => {
+    dismissLockNotice();
+    activeChamberRef.current = null;
+    setActiveChamberState(null);
+    stageRef.current = "overview";
+    setStageState("overview");
+    syncRigConfig();
+  }, [dismissLockNotice, syncRigConfig]);
+
+  const setActiveChamber = useCallback(
+    (chamber: ChamberIndex | null) => {
+      if (chamber === null) {
+        exitToOverview();
+      } else {
+        enterChamber(chamber);
+      }
+    },
+    [enterChamber, exitToOverview],
+  );
+
+  const openActiveChamber = useCallback((): boolean => {
+    const ch = activeChamberRef.current;
+    const outcome = resolveOpenAttempt(ch, timeLockedRef.current);
+    if (!outcome.allowed) {
+      if (ch !== null && outcome.lockMessage) {
+        triggerLockFeedback(ch, outcome.lockMessage);
+      }
+      return false;
+    }
+    dismissLockNotice();
+    stageRef.current = outcome.nextStage;
+    setStageState(outcome.nextStage);
+    syncRigConfig();
+    return true;
+  }, [dismissLockNotice, syncRigConfig, triggerLockFeedback]);
+
+  const closeOpenedOverlay = useCallback(() => {
+    if (stageRef.current !== "opened") return;
+    stageRef.current = activeChamberRef.current !== null ? "inside" : "overview";
+    setStageState(stageRef.current);
+    syncRigConfig();
+  }, [syncRigConfig]);
+
+  const setActivePhotoIndex = useCallback<React.Dispatch<React.SetStateAction<number>>>(
+    (action) => {
+      setActivePhotoIndexState((prev) => {
+        const next = typeof action === "function" ? action(prev) : action;
+        activePhotoIndexRef.current = next;
+        rigRef.current?.applyConfig({
+          customization: customizationRef.current,
+          explodeProgress: explodeRef.current,
+          activeChamber: activeChamberRef.current,
+          stage: stageRef.current,
+          activePhotoIndex: next,
+          lightingRig: lightingRigRef.current,
+          autoOrbit: autoOrbitRef.current,
+          isUnlocked: unlockedRef.current,
+        });
+        wakeRendererRef.current?.();
+        return next;
+      });
+    },
+    [],
   );
 
   const setLightingRig = useCallback(
@@ -208,20 +344,25 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
   );
 
   const resetView = useCallback(() => {
+    dismissLockNotice();
     activeChamberRef.current = null;
     setActiveChamberState(null);
+    stageRef.current = "overview";
+    setStageState("overview");
     explodeRef.current = 0;
     setExplodeProgressState(0);
     autoOrbitRef.current = true;
     setAutoOrbitState(true);
     syncRigConfig();
     rigRef.current?.resetView();
-  }, [syncRigConfig]);
+  }, [dismissLockNotice, syncRigConfig]);
 
   const setCapsuleCustomization = useCallback(
-    (customization: CapsuleCustomization, isUnlocked = false) => {
+    (customization: CapsuleCustomization, isUnlocked = false, lockedGuard = false) => {
       customizationRef.current = customization;
       unlockedRef.current = isUnlocked;
+      timeLockedRef.current = lockedGuard;
+      setIsTimeLocked(lockedGuard);
       syncRigConfig();
     },
     [syncRigConfig],
@@ -230,19 +371,29 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
   const setLiveBindings = useCallback((bindings: LiveCapsuleBindings) => {
     bindingsRef.current = bindings;
     rigRef.current?.setLiveBindings(bindings);
+    wakeRendererRef.current?.();
+  }, []);
+
+  const setStageContent = useCallback((content: ChamberStageContent) => {
+    setStageContentState(content);
   }, []);
 
   const triggerSealSequence = useCallback(() => {
+    dismissLockNotice();
     explodeRef.current = 0;
     activeChamberRef.current = null;
+    stageRef.current = "overview";
     setExplodeProgressState(0);
     setActiveChamberState(null);
+    setStageState("overview");
     rigRef.current?.triggerSealSequence();
-  }, []);
+    wakeRendererRef.current?.();
+  }, [dismissLockNotice]);
 
   const setDrawerOpen = useCallback((open: boolean) => {
     drawerOpenRef.current = open;
     rigRef.current?.updateViewportSize(window.innerWidth, window.innerHeight, open);
+    wakeRendererRef.current?.();
   }, []);
 
   useEffect(() => {
@@ -251,6 +402,9 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     motionQuery.addEventListener("change", onMotionChange);
     return () => {
       motionQuery.removeEventListener("change", onMotionChange);
+      if (lockTimerRef.current !== null) {
+        window.clearTimeout(lockTimerRef.current);
+      }
     };
   }, []);
 
@@ -267,6 +421,7 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
         alpha: true,
         antialias: true,
         powerPreference: "high-performance",
+        preserveDrawingBuffer: true,
       });
     } catch {
       setMetrics((prev) => ({ ...prev, webglSupported: false }));
@@ -297,6 +452,8 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
       customization: customizationRef.current,
       explodeProgress: explodeRef.current,
       activeChamber: activeChamberRef.current,
+      stage: stageRef.current,
+      activePhotoIndex: activePhotoIndexRef.current,
       lightingRig: lightingRigRef.current,
       autoOrbit: autoOrbitRef.current,
       isUnlocked: unlockedRef.current,
@@ -310,12 +467,14 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     let isPointerDown = false;
 
     const onWindowPointerMove = (e: PointerEvent) => {
+      if (stageRef.current === "opened") return;
       const nx = (e.clientX / Math.max(window.innerWidth, 1)) * 2 - 1;
       const ny = (e.clientY / Math.max(window.innerHeight, 1)) * 2 - 1;
       rig.setPointerParallax(nx, ny);
     };
 
     const onPointerDown = (e: PointerEvent) => {
+      if (stageRef.current === "opened") return;
       isPointerDown = true;
       pointerDownX = e.clientX;
       pointerDownY = e.clientY;
@@ -323,7 +482,7 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (isPointerDown) return;
+      if (isPointerDown || stageRef.current === "opened") return;
       const { hit } = rig.raycastCapsule(e.clientX, e.clientY);
       canvas.style.cursor = hit ? "pointer" : "grab";
     };
@@ -331,23 +490,23 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     const onPointerUp = (e: PointerEvent) => {
       const dist = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
       isPointerDown = false;
+      if (stageRef.current === "opened") {
+        canvas.style.cursor = "default";
+        return;
+      }
       if (dist < 6) {
-        const { hit, chamber } = rig.raycastCapsule(e.clientX, e.clientY);
-        if (hit) {
-          if (explodeRef.current < 0.3) {
-            explodeRef.current = 1;
-            setExplodeProgressState(1);
-            if (chamber) {
-              activeChamberRef.current = chamber;
-              setActiveChamberState(chamber);
+        const hitResult = rig.raycastCapsule(e.clientX, e.clientY);
+        if (hitResult.hit) {
+          if (stageRef.current === "overview" && hitResult.chamber) {
+            enterChamber(hitResult.chamber);
+          } else if (stageRef.current === "inside" && hitResult.isChamberObject) {
+            if (
+              hitResult.chamber === 1 &&
+              typeof hitResult.photoIndex === "number"
+            ) {
+              setActivePhotoIndex(hitResult.photoIndex);
             }
-            syncRigConfig();
-          } else if (chamber && activeChamberRef.current !== chamber) {
-            activeChamberRef.current = chamber;
-            setActiveChamberState(chamber);
-            syncRigConfig();
-          } else {
-            resetView();
+            openActiveChamber();
           }
         }
       }
@@ -357,14 +516,38 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
 
     const onPointerLeave = () => {
       isPointerDown = false;
-      canvas.style.cursor = "grab";
+      canvas.style.cursor = stageRef.current === "opened" ? "default" : "grab";
     };
+
+    let cancelled = false;
+    let rafId = 0;
+    let lastTime = performance.now();
+    let openedSettledSince = performance.now();
+    let qualityTier: "high" | "balanced" | "low" = "high";
+    let frameSamples = 0;
+    let frameTimeAccum = 0;
+    let droppedFrames = 0;
+    let statsTimer = lastTime;
+
+    const wakeRenderer = () => {
+      openedSettledSince = performance.now();
+      statsTimer = performance.now();
+      frameSamples = 0;
+      frameTimeAccum = 0;
+      if (!cancelled && !document.hidden && rafId === 0) {
+        lastTime = performance.now();
+        setMetrics((prev) => (prev.idlePaused ? { ...prev, idlePaused: false } : prev));
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    wakeRendererRef.current = wakeRenderer;
 
     const onResize = () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
       renderer.setSize(w, h, false);
       rig.updateViewportSize(w, h, drawerOpenRef.current);
+      wakeRenderer();
     };
 
     window.addEventListener("pointermove", onWindowPointerMove, { passive: true });
@@ -374,22 +557,12 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     canvas.addEventListener("pointerleave", onPointerLeave, { passive: true });
     window.addEventListener("resize", onResize, { passive: true });
 
-    let cancelled = false;
-    let rafId = 0;
-    let lastTime = performance.now();
-    let qualityTier: "high" | "balanced" | "low" = "high";
-    let frameSamples = 0;
-    let frameTimeAccum = 0;
-    let droppedFrames = 0;
-    let statsTimer = lastTime;
-
     const onVisibilityChange = () => {
       if (document.hidden && rafId !== 0) {
         cancelAnimationFrame(rafId);
         rafId = 0;
       } else if (!document.hidden && rafId === 0 && !cancelled) {
-        lastTime = performance.now();
-        rafId = requestAnimationFrame(tick);
+        wakeRenderer();
       }
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
@@ -407,6 +580,19 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
       const frameStart = performance.now();
       rig.update(dt, effectiveMotionRef.current);
       renderer.render(rig.scene, rig.camera);
+
+      // Throttle GPU completely once an opened archival overlay has settled idle
+      if (stageRef.current === "opened") {
+        if (!rig.isSettled()) {
+          openedSettledSince = now;
+        } else if (now - openedSettledSince > 1500) {
+          rafId = 0;
+          setMetrics((prev) => (prev.idlePaused ? prev : { ...prev, idlePaused: true }));
+          return;
+        }
+      } else {
+        openedSettledSince = now;
+      }
 
       const workMs = performance.now() - frameStart;
       frameSamples += 1;
@@ -437,6 +623,7 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
           droppedFrames,
           qualityTier,
           webglSupported: true,
+          idlePaused: false,
         });
 
         frameSamples = 0;
@@ -451,6 +638,7 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
 
     return () => {
       cancelled = true;
+      wakeRendererRef.current = null;
       if (rafId !== 0) cancelAnimationFrame(rafId);
       window.removeEventListener("pointermove", onWindowPointerMove);
       canvas.removeEventListener("pointerdown", onPointerDown);
@@ -465,7 +653,7 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
       envTarget.dispose();
       renderer.dispose();
     };
-  }, [webglSupported, syncRigConfig, resetView]);
+  }, [webglSupported, syncRigConfig, enterChamber, openActiveChamber, setActivePhotoIndex]);
 
   const value = useMemo<ThreeStageContextValue>(
     () => ({
@@ -477,8 +665,20 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
       setExplodeProgress,
       exploded: explodeProgress > 0.35,
       setExploded,
+      stage,
       activeChamber,
       setActiveChamber,
+      enterChamber,
+      openActiveChamber,
+      closeOpenedOverlay,
+      exitToOverview,
+      activePhotoIndex,
+      setActivePhotoIndex,
+      isTimeLocked,
+      lockNotice,
+      dismissLockNotice,
+      stageContent,
+      setStageContent,
       lightingRig,
       setLightingRig,
       cycleLightingRig,
@@ -498,8 +698,20 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
       explodeProgress,
       setExplodeProgress,
       setExploded,
+      stage,
       activeChamber,
       setActiveChamber,
+      enterChamber,
+      openActiveChamber,
+      closeOpenedOverlay,
+      exitToOverview,
+      activePhotoIndex,
+      setActivePhotoIndex,
+      isTimeLocked,
+      lockNotice,
+      dismissLockNotice,
+      stageContent,
+      setStageContent,
       lightingRig,
       setLightingRig,
       cycleLightingRig,
@@ -521,14 +733,16 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
           ref={canvasRef}
           aria-label="Interactive 3D 2027 Capsule"
           className="stage-webgl-canvas"
-          onDoubleClick={resetView}
+          onDoubleClick={() => {
+            if (stageRef.current === "overview") resetView();
+          }}
           style={{
             position: "fixed",
             inset: 0,
             width: "100vw",
             height: "100dvh",
             display: "block",
-            pointerEvents: "auto",
+            pointerEvents: stage === "opened" ? "none" : "auto",
             zIndex: 1,
           }}
         />

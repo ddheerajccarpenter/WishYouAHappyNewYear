@@ -23,6 +23,7 @@ import {
 } from "../lib/api";
 import { downloadInvitationCard, downloadRecoveryCard } from "../lib/cards";
 import { rememberCreatedCapsule } from "../lib/recentCapsules";
+import { getPreviewChamberContent } from "../lib/chamberContent";
 import { useThreeStage } from "../three/ThreeStageProvider";
 import { CapsuleCustomizer } from "./CapsuleCustomizer";
 import { InviteQrCard } from "./InviteQrCard";
@@ -59,11 +60,13 @@ export function CreateCapsuleDrawer({
     setActiveChamber,
     setExploded,
     setLiveBindings,
+    setStageContent,
     triggerSealSequence,
     setDrawerOpen,
   } = useThreeStage();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const wasOpenRef = useRef(false);
 
   const [step, setStep] = useState(initialStep);
   const [capsuleType, setCapsuleType] = useState<CapsuleType>("gift");
@@ -97,13 +100,23 @@ export function CreateCapsuleDrawer({
   useEffect(() => {
     setDrawerOpen(isOpen);
     if (!isOpen) {
-      setCapsuleCustomization(DEFAULT_CUSTOMIZATION, false);
-      setLiveBindings({ photoUrls: [], noteHasText: false, wishHasText: false });
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false;
+        const preview = getPreviewChamberContent();
+        setCapsuleCustomization(DEFAULT_CUSTOMIZATION, false, false);
+        setStageContent(preview);
+        setLiveBindings({
+          photoUrls: preview.photos.map((p) => p.url),
+          noteHasText: false,
+          wishHasText: false,
+        });
+      }
       return;
     }
 
-    setCapsuleCustomization(customization, false);
-  }, [isOpen, customization, setCapsuleCustomization, setDrawerOpen, setLiveBindings]);
+    wasOpenRef.current = true;
+    setCapsuleCustomization(customization, false, false);
+  }, [isOpen, customization, setCapsuleCustomization, setDrawerOpen, setLiveBindings, setStageContent]);
 
   // Sync Chamber focus & live textures during Steps 1, 2, 3
   useEffect(() => {
@@ -122,12 +135,56 @@ export function CreateCapsuleDrawer({
 
   useEffect(() => {
     if (!isOpen) return;
+    const preview = getPreviewChamberContent();
     setLiveBindings({
       photoUrls: stagedPhotos.map((p) => p.previewUrl),
       noteHasText: noteMessage.trim().length > 0,
       wishHasText: wishText.trim().length > 0,
     });
-  }, [isOpen, stagedPhotos, noteMessage, wishText, setLiveBindings]);
+    setStageContent({
+      photos:
+        stagedPhotos.length > 0
+          ? stagedPhotos.map((p, idx) => ({
+              id: p.id,
+              url: p.previewUrl,
+              caption: p.caption.trim() || `Mounted print 0${idx + 1}`,
+              dateLabel: `0${idx + 1} · 2026`,
+              contributorName: creatorName.trim() || "You",
+            }))
+          : preview.photos,
+      notes: noteMessage.trim()
+        ? [
+            {
+              id: "live-note",
+              message: noteMessage.trim(),
+              contributorName: creatorName.trim() || "You",
+              dateLabel: "DEC 2026",
+              envelopeStyle,
+            },
+          ]
+        : preview.notes,
+      wishes: wishText.trim()
+        ? [
+            {
+              id: "live-wish",
+              wishText: wishText.trim(),
+              contributorName: creatorName.trim() || "You",
+              starTone,
+            },
+          ]
+        : preview.wishes,
+    });
+  }, [
+    isOpen,
+    stagedPhotos,
+    noteMessage,
+    wishText,
+    creatorName,
+    envelopeStyle,
+    starTone,
+    setLiveBindings,
+    setStageContent,
+  ]);
 
   useEffect(() => {
     return () => {
