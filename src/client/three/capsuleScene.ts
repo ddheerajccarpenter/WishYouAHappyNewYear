@@ -1,7 +1,16 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { DEFAULT_CUSTOMIZATION, type CapsuleCustomization } from "../../shared/customization";
-import { createPrecisionMaterialBank, type CapsuleMaterialKey, type PrecisionMaterialBank } from "./materials";
+import {
+  computeExplodeMechanics,
+  detectDeviceProfile,
+  type DeviceQualityProfile,
+} from "../lib/deviceProfile";
+import {
+  createPrecisionMaterialBank,
+  type CapsuleMaterialKey,
+  type PrecisionMaterialBank,
+} from "./materials";
 import { STUDIO_RIG_PRESETS, type StudioLightingRigKey } from "./studioEnvironment";
 import {
   createArchivalBackTexture,
@@ -70,6 +79,16 @@ interface PhotoCardEntry {
   backTex: THREE.CanvasTexture;
 }
 
+type IsolationRole =
+  | "lower"
+  | "upper"
+  | "ch1Core"
+  | "ch1Sleeve"
+  | "ch2Core"
+  | "ch2Sleeve"
+  | "ch3Core"
+  | "ch3Sleeve";
+
 function createCurvedPrintBoxGeometry(w: number, h: number, depth = 0.005): THREE.BoxGeometry {
   const geo = new THREE.BoxGeometry(w, h, depth, 8, 1, 1);
   const pos = geo.attributes.position as THREE.BufferAttribute;
@@ -123,16 +142,24 @@ function createFacetedHorologicalStarGeometry(
   }
 
   const positions: number[] = [];
-  const pushTri = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number) => {
+  const pushTri = (
+    ax: number,
+    ay: number,
+    az: number,
+    bx: number,
+    by: number,
+    bz: number,
+    cx: number,
+    cy: number,
+    cz: number,
+  ) => {
     positions.push(ax, ay, az, bx, by, bz, cx, cy, cz);
   };
 
   for (let i = 0; i < pts.length; i += 1) {
     const [x1, y1] = pts[i];
     const [x2, y2] = pts[(i + 1) % pts.length];
-    // Front (+Z) pyramid facet
     pushTri(0, 0, apexZ, x1, y1, 0, x2, y2, 0);
-    // Back (-Z) pyramid facet
     pushTri(0, 0, -apexZ, x2, y2, 0, x1, y1, 0);
   }
 
@@ -146,11 +173,21 @@ function shortestAngleDiff(from: number, to: number): number {
   return Math.atan2(Math.sin(to - from), Math.cos(to - from));
 }
 
+function isBranchVisible(obj: THREE.Object3D): boolean {
+  let cur: THREE.Object3D | null = obj;
+  while (cur) {
+    if (!cur.visible) return false;
+    cur = cur.parent;
+  }
+  return true;
+}
+
 export class PrecisionCapsuleRig {
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
   readonly controls: OrbitControls;
 
+  private readonly profile: DeviceQualityProfile;
   private readonly materials: PrecisionMaterialBank;
   private readonly capsuleRoot: THREE.Group;
 
@@ -170,6 +207,14 @@ export class PrecisionCapsuleRig {
   private readonly externalRodsGroup: THREE.Group;
   private readonly externalRodShafts: THREE.Mesh[] = [];
   private readonly externalHexTopNuts: THREE.Mesh[] = [];
+  private readonly externalHexBotNuts: THREE.Mesh[] = [];
+
+  // Per-chamber titanium ring trim meshes for hover illumination
+  private readonly chamberTrimMats: Record<ChamberIndex, THREE.MeshPhysicalMaterial[]> = {
+    1: [],
+    2: [],
+    3: [],
+  };
 
   // Per-assembly fade records with cloned materials so fading one assembly never mutates another
   private readonly fadeGroups = new Map<THREE.Group, FadeGroupRecord>();
@@ -212,46 +257,60 @@ export class PrecisionCapsuleRig {
   private readonly wishLight: THREE.PointLight;
   private rubyMat: THREE.MeshPhysicalMaterial | null = null;
 
+  // Atmospheric floating studio dust motes
+  private readonly dustPoints: THREE.Points;
+  private readonly dustBasePositions: Float32Array;
+  private readonly dustPhases: Float32Array;
+
   // Procedural Gaussian radial ambient-occlusion contact shadow
   private readonly contactShadowMesh: THREE.Mesh;
 
-  // Lighting + smoothly crossfaded studio rigs
+  // Lighting + smoothly crossfaded studio rigs + cursor-tracked specular accent light
   private readonly keyLight: THREE.DirectionalLight;
   private readonly rimLight: THREE.DirectionalLight;
   private readonly fillLight: THREE.DirectionalLight;
+  private readonly cursorSpecularLight: THREE.PointLight;
   private targetLightingRig: StudioLightingRigKey = "obsidian";
   private readonly keyColorCur = new THREE.Color("#F6F8FC");
   private readonly rimColorCur = new THREE.Color("#9DB5D8");
   private readonly fillColorCur = new THREE.Color("#D2D5DD");
+  private readonly cursorColorCur = new THREE.Color("#FFFFFF");
   private readonly keyColorTarget = new THREE.Color("#F6F8FC");
   private readonly rimColorTarget = new THREE.Color("#9DB5D8");
   private readonly fillColorTarget = new THREE.Color("#D2D5DD");
+  private readonly cursorColorTarget = new THREE.Color("#FFFFFF");
+  private readonly trimHighlightColor = new THREE.Color("#EAEFF8");
   private keyIntTarget = 2.35;
   private rimIntTarget = 1.85;
   private fillIntTarget = 0.58;
   private envIntTarget = 1.08;
   private customLightScale = 1.0;
 
-  // Raycasting
+  // Zero-allocation Raycasting
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointerNdc = new THREE.Vector2();
   private readonly sleeveHitMeshes: THREE.Object3D[] = [];
   private readonly chamberObjectHitMeshes: THREE.Object3D[] = [];
+  private readonly hitTargetsScratch: THREE.Object3D[] = [];
 
   // Animation & interaction state machine
   private isUserInteracting = false;
   private idleResumeTimer = 0;
   private explodeTarget = 0;
   private explodeCurrent = 0;
+  private explodeCoreFollow = 0;
+  private explodeCoreVel = 0;
   private activeChamber: ChamberIndex | null = null;
   private lastIsolatedChamber: ChamberIndex | null = null;
+  private hoveredChamber: ChamberIndex | null = null;
+  private readonly hoverBlends: [number, number, number] = [0, 0, 0];
   private stage: StagePhase = "overview";
   private activePhotoIndex = 0;
   private isolationCurrent = 0;
   private currentConfig: CapsuleCustomization = DEFAULT_CUSTOMIZATION;
   private autoOrbitEnabled = true;
 
-  // Chamber-specific Beat B open timelines (0..1, interruptible!)
+  // Chamber-specific Beat B open timelines (0..1, interruptible)
   private noteOpenProgress = 0;
   private wishOpenProgress = 0;
   private wishPopOvershoot = 0;
@@ -264,11 +323,15 @@ export class PrecisionCapsuleRig {
   private sealSpinRemaining = 0;
   private elapsed = 0;
 
-  // Subtle idle pointer micro-tilt parallax
+  // Subtle idle pointer micro-tilt parallax & cursor specular arc
+  private pointerNdcX = 0;
+  private pointerNdcY = 0;
   private pointerTiltTargetX = 0;
   private pointerTiltTargetY = 0;
   private pointerTiltX = 0;
   private pointerTiltY = 0;
+  private cursorLightX = 0.8;
+  private cursorLightY = 0.7;
 
   // Camera framing & interruptible transitions
   private viewportWidth = 1440;
@@ -285,8 +348,13 @@ export class PrecisionCapsuleRig {
   private targetLookY = 0.02;
   private readonly sphericalTmp = new THREE.Spherical();
   private readonly vecTmp = new THREE.Vector3();
+  private readonly dummyMatrix = new THREE.Matrix4();
+  private readonly dummyPos = new THREE.Vector3();
+  private readonly dummyQuat = new THREE.Quaternion();
+  private readonly dummyScale = new THREE.Vector3(1, 1, 1);
 
-  constructor(domElement: HTMLElement) {
+  constructor(domElement: HTMLElement, profile: DeviceQualityProfile = detectDeviceProfile()) {
+    this.profile = profile;
     this.scene = new THREE.Scene();
 
     this.camera = new THREE.PerspectiveCamera(32, 1, 0.04, 45);
@@ -300,7 +368,7 @@ export class PrecisionCapsuleRig {
     this.controls.enableZoom = true;
     this.controls.zoomSpeed = 0.76;
     this.controls.minDistance = 1.85;
-    this.controls.maxDistance = 10.2;
+    this.controls.maxDistance = 10.6;
     this.controls.rotateSpeed = 0.66;
     this.controls.minPolarAngle = THREE.MathUtils.degToRad(40);
     this.controls.maxPolarAngle = THREE.MathUtils.degToRad(102);
@@ -310,7 +378,7 @@ export class PrecisionCapsuleRig {
     this.controls.addEventListener("start", this.handleOrbitStart);
     this.controls.addEventListener("end", this.handleOrbitEnd);
 
-    this.materials = createPrecisionMaterialBank();
+    this.materials = createPrecisionMaterialBank(profile.pbrTextureSize, profile.maxAnisotropy);
     for (const key of Object.keys(this.materials.primary) as CapsuleMaterialKey[]) {
       const baseClone = this.materials.primary[key].clone();
       const topClone = this.materials.primary[key].clone();
@@ -322,7 +390,7 @@ export class PrecisionCapsuleRig {
     this.capsuleRoot = new THREE.Group();
     this.scene.add(this.capsuleRoot);
 
-    // 1. Studio Product Lighting (zero shadow maps = low GPU + clean contact shadow)
+    // 1. Studio Product Lighting + Cursor-Tracked Specular Softbox Accent Light
     const initialPreset = STUDIO_RIG_PRESETS.obsidian;
     this.keyLight = new THREE.DirectionalLight(initialPreset.keyColor, initialPreset.keyIntensity);
     this.keyLight.position.set(3.4, 4.8, 3.9);
@@ -333,9 +401,36 @@ export class PrecisionCapsuleRig {
     this.fillLight = new THREE.DirectionalLight(initialPreset.fillColor, initialPreset.fillIntensity);
     this.fillLight.position.set(-3.0, 0.3, 3.8);
 
-    this.scene.add(this.keyLight, this.rimLight, this.fillLight);
+    this.cursorSpecularLight = new THREE.PointLight("#FFFFFF", 1.35, 9.5, 1.4);
+    this.cursorSpecularLight.position.set(0.8, 0.7, 3.15);
 
-    // 2. Single procedural Gaussian ambient-occlusion contact shadow plane
+    this.scene.add(this.keyLight, this.rimLight, this.fillLight, this.cursorSpecularLight);
+
+    // 2. Subtle Atmospheric Studio Dust Motes (Points with soft radial alpha sprite)
+    const moteCount = profile.dustMoteCount;
+    this.dustBasePositions = new Float32Array(moteCount * 3);
+    this.dustPhases = new Float32Array(moteCount);
+    const livePos = new Float32Array(moteCount * 3);
+    for (let i = 0; i < moteCount; i += 1) {
+      const angle = (i / moteCount) * Math.PI * 2 + (i % 5) * 0.43;
+      const radius = 0.85 + ((i * 37) % 19) * 0.085;
+      const px = Math.cos(angle) * radius;
+      const py = (((i * 29) % 23) / 23 - 0.5) * 2.5;
+      const pz = Math.sin(angle) * radius;
+      this.dustBasePositions[i * 3] = px;
+      this.dustBasePositions[i * 3 + 1] = py;
+      this.dustBasePositions[i * 3 + 2] = pz;
+      livePos[i * 3] = px;
+      livePos[i * 3 + 1] = py;
+      livePos[i * 3 + 2] = pz;
+      this.dustPhases[i] = i * 1.17;
+    }
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute("position", new THREE.BufferAttribute(livePos, 3));
+    this.dustPoints = new THREE.Points(dustGeo, this.materials.dustMote);
+    this.scene.add(this.dustPoints);
+
+    // 3. Single procedural Gaussian ambient-occlusion contact shadow plane
     this.contactShadowMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(2.35, 2.35),
       this.materials.contactShadow,
@@ -344,7 +439,7 @@ export class PrecisionCapsuleRig {
     this.contactShadowMesh.position.y = -1.16;
     this.scene.add(this.contactShadowMesh);
 
-    // 3. Modular Sculpted Chronometer Sub-Assemblies
+    // 4. Modular Sculpted Chronometer Sub-Assemblies
     this.baseCapGroup = new THREE.Group();
     this.chamber03CoreGroup = new THREE.Group();
     this.chamber03SleeveGroup = new THREE.Group();
@@ -392,10 +487,7 @@ export class PrecisionCapsuleRig {
     this.registerFadeGroup(this.topCapGroup);
     this.registerFadeGroup(this.externalRodsGroup);
 
-    // Sync references to actual cloned materials for dynamic animations
     this.syncDynamicMaterialRefs();
-
-    // Initialize default Chamber 01 archival prints
     this.rebuildPhotoCards([]);
 
     this.capsuleRoot.add(
@@ -422,11 +514,7 @@ export class PrecisionCapsuleRig {
     group.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
       if (obj.material === this.materials.hitProxy) return;
-
-      // Primary cap bodies manage their own swappable cloned material banks
-      if (obj === this.baseCapBodyMesh || obj === this.topCapBodyMesh) {
-        return;
-      }
+      if (obj === this.baseCapBodyMesh || obj === this.topCapBodyMesh) return;
 
       const cloneOne = (src: THREE.Material): THREE.Material => {
         const existing = groupClones.get(src);
@@ -457,7 +545,6 @@ export class PrecisionCapsuleRig {
     this.waxSealMats = [];
     this.waxSealGroup.traverse((obj) => {
       if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshPhysicalMaterial) {
-        // Track only vermilion wax materials (not brass collar)
         if (obj.material.color.getHexString() === this.materials.vermilionWax.color.getHexString()) {
           this.waxSealMats.push(obj.material);
         }
@@ -484,6 +571,23 @@ export class PrecisionCapsuleRig {
         }
       }
     });
+
+    const captureTrimMats = (sleeveGroup: THREE.Group, ch: ChamberIndex) => {
+      this.chamberTrimMats[ch] = [];
+      sleeveGroup.traverse((obj) => {
+        if (
+          obj instanceof THREE.Mesh &&
+          obj.geometry instanceof THREE.TorusGeometry &&
+          obj.material instanceof THREE.MeshPhysicalMaterial &&
+          obj.userData?.isHoverTrim === true
+        ) {
+          this.chamberTrimMats[ch].push(obj.material);
+        }
+      });
+    };
+    captureTrimMats(this.chamber01SleeveGroup, 1);
+    captureTrimMats(this.chamber02SleeveGroup, 2);
+    captureTrimMats(this.chamber03SleeveGroup, 3);
   }
 
   private setFadeGroupAlpha(group: THREE.Group, alpha: number): void {
@@ -494,21 +598,21 @@ export class PrecisionCapsuleRig {
 
     if (clamped <= 0.02) {
       group.visible = false;
-      for (const entry of rec.entries) {
-        entry.material.opacity = 0;
+      for (let i = 0; i < rec.entries.length; i += 1) {
+        rec.entries[i].material.opacity = 0;
       }
       return;
     }
 
     group.visible = true;
     const isFading = clamped < 0.995;
-    for (const entry of rec.entries) {
+    for (let i = 0; i < rec.entries.length; i += 1) {
+      const entry = rec.entries[i];
       entry.material.opacity = entry.baseOpacity * clamped;
       entry.material.transparent = entry.baseTransparent || isFading;
       entry.material.depthWrite = isFading ? false : entry.baseDepthWrite;
     }
 
-    // Also update swappable cap body materials cleanly
     if (group === this.baseCapGroup) {
       const mat = this.basePrimaryMats[this.activeMaterialKey];
       const baseOp = this.materials.primary[this.activeMaterialKey].opacity;
@@ -527,9 +631,9 @@ export class PrecisionCapsuleRig {
       mat.depthWrite = isFading ? false : baseDW;
     }
 
-    // Dynamic Chamber 01 card materials
     if (group === this.chamber01CoreGroup) {
-      for (const card of this.photoCards) {
+      for (let i = 0; i < this.photoCards.length; i += 1) {
+        const card = this.photoCards[i];
         card.frontMat.opacity = clamped;
         card.frontMat.transparent = isFading;
         card.frontMat.depthWrite = !isFading;
@@ -570,31 +674,48 @@ export class PrecisionCapsuleRig {
     yCenter: number,
     chamber: ChamberIndex,
   ): void {
+    const segs = this.profile.radialSegments;
+
     const outer = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius, radius, height, 52, 1, true),
+      new THREE.CylinderGeometry(radius, radius, height, segs, 1, true),
       this.materials.opticalGlassOuter,
     );
     outer.position.y = yCenter;
 
     const inner = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius - 0.008, radius - 0.008, height - 0.006, 48, 1, true),
+      new THREE.CylinderGeometry(radius - 0.008, radius - 0.008, height - 0.006, segs, 1, true),
       this.materials.opticalGlassInner,
     );
     inner.position.y = yCenter;
 
+    // Frosted ground-glass beveled lip rings where cylinder seats into metal grooves
+    const botFrostedLip = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius - 0.001, radius - 0.006, 0.016, segs, 1, true),
+      this.materials.frostedGlassLip,
+    );
+    botFrostedLip.position.y = yCenter - height * 0.5 + 0.008;
+
+    const topFrostedLip = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius - 0.006, radius - 0.001, 0.016, segs, 1, true),
+      this.materials.frostedGlassLip,
+    );
+    topFrostedLip.position.y = yCenter + height * 0.5 - 0.008;
+
     const botTrim = new THREE.Mesh(
-      new THREE.TorusGeometry(radius + 0.004, 0.0085, 10, 52),
+      new THREE.TorusGeometry(radius + 0.004, 0.0085, 10, segs),
       this.materials.titaniumDivider,
     );
     botTrim.rotation.x = Math.PI / 2;
     botTrim.position.y = yCenter - height * 0.5;
+    botTrim.userData = { isHoverTrim: true };
 
     const topTrim = new THREE.Mesh(
-      new THREE.TorusGeometry(radius + 0.004, 0.0085, 10, 52),
+      new THREE.TorusGeometry(radius + 0.004, 0.0085, 10, segs),
       this.materials.titaniumDivider,
     );
     topTrim.rotation.x = Math.PI / 2;
     topTrim.position.y = yCenter + height * 0.5;
+    topTrim.userData = { isHoverTrim: true };
 
     const hit = new THREE.Mesh(
       new THREE.CylinderGeometry(radius + 0.05, radius + 0.05, height + 0.02, 16),
@@ -604,39 +725,41 @@ export class PrecisionCapsuleRig {
     hit.userData = { chamber, isChamberObject: false };
     this.sleeveHitMeshes.push(hit);
 
-    parent.add(outer, inner, botTrim, topTrim, hit);
+    parent.add(outer, inner, botFrostedLip, topFrostedLip, botTrim, topTrim, hit);
   }
 
   private buildPrecisionDivider(parent: THREE.Group, radius: number, yCenter: number): void {
+    const segs = this.profile.radialSegments;
+
     const coreBand = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius + 0.006, radius + 0.006, 0.036, 52),
+      new THREE.CylinderGeometry(radius + 0.006, radius + 0.006, 0.036, segs),
       this.materials.titaniumDivider,
     );
     coreBand.position.y = yCenter;
 
     const bevelRing = new THREE.Mesh(
-      new THREE.RingGeometry(radius - 0.038, radius + 0.006, 52),
+      new THREE.RingGeometry(radius - 0.068, radius + 0.006, segs),
       this.materials.titaniumBevelTop,
     );
     bevelRing.rotation.x = -Math.PI / 2;
     bevelRing.position.y = yCenter + 0.0185;
 
     const lowerChamfer = new THREE.Mesh(
-      new THREE.TorusGeometry(radius + 0.004, 0.008, 10, 52),
+      new THREE.TorusGeometry(radius + 0.004, 0.008, 10, segs),
       this.materials.titaniumDivider,
     );
     lowerChamfer.rotation.x = Math.PI / 2;
     lowerChamfer.position.y = yCenter - 0.018;
 
     const upperChamfer = new THREE.Mesh(
-      new THREE.TorusGeometry(radius + 0.004, 0.008, 10, 52),
+      new THREE.TorusGeometry(radius + 0.004, 0.008, 10, segs),
       this.materials.titaniumDivider,
     );
     upperChamfer.rotation.x = Math.PI / 2;
     upperChamfer.position.y = yCenter + 0.018;
 
     const recessedGroove = new THREE.Mesh(
-      new THREE.TorusGeometry(radius + 0.005, 0.004, 8, 52),
+      new THREE.TorusGeometry(radius + 0.005, 0.004, 8, segs),
       this.materials.cradleDark,
     );
     recessedGroove.rotation.x = Math.PI / 2;
@@ -645,7 +768,22 @@ export class PrecisionCapsuleRig {
     parent.add(coreBand, bevelRing, lowerChamfer, upperChamfer, recessedGroove);
   }
 
+  private buildMicroCrownScrews(radius: number, yPos: number, tiltOut: number, count = 8): THREE.InstancedMesh {
+    const pinGeo = new THREE.CylinderGeometry(0.009, 0.009, 0.006, 8);
+    const instanced = new THREE.InstancedMesh(pinGeo, this.materials.titaniumDivider, count);
+    for (let i = 0; i < count; i += 1) {
+      const a = (i / count) * Math.PI * 2 + Math.PI / count;
+      this.dummyPos.set(Math.cos(a) * radius, yPos, Math.sin(a) * radius);
+      this.dummyQuat.setFromAxisAngle(new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)), tiltOut);
+      this.dummyMatrix.compose(this.dummyPos, this.dummyQuat, this.dummyScale);
+      instanced.setMatrixAt(i, this.dummyMatrix);
+    }
+    instanced.instanceMatrix.needsUpdate = true;
+    return instanced;
+  }
+
   private buildBaseCap(): void {
+    const segs = this.profile.radialSegments;
     const profile = [
       new THREE.Vector2(0.0, -1.01),
       new THREE.Vector2(0.32, -1.01),
@@ -657,39 +795,64 @@ export class PrecisionCapsuleRig {
       new THREE.Vector2(0.0, -0.74),
     ];
     const body = new THREE.Mesh(
-      new THREE.LatheGeometry(profile, 56),
+      new THREE.LatheGeometry(profile, segs),
       this.basePrimaryMats.charcoal,
     );
     this.baseCapBodyMesh = body;
 
+    // Radial lathe-turned brushed underside & upper seating face
+    const bottomLatheFace = new THREE.Mesh(
+      new THREE.CircleGeometry(0.318, segs),
+      this.materials.crownFace,
+    );
+    bottomLatheFace.rotation.x = Math.PI / 2;
+    bottomLatheFace.position.y = -1.0105;
+
     const knurlBand = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.438, 0.438, 0.088, 56, 1, true),
+      new THREE.CylinderGeometry(0.438, 0.438, 0.088, segs, 1, true),
       this.materials.knurledCollar,
     );
     knurlBand.position.y = -0.875;
 
     const titaniumLip = new THREE.Mesh(
-      new THREE.TorusGeometry(0.422, 0.01, 12, 56),
+      new THREE.TorusGeometry(0.422, 0.01, 12, segs),
       this.materials.titaniumDivider,
     );
     titaniumLip.rotation.x = Math.PI / 2;
     titaniumLip.position.y = -0.744;
+
+    const lowerChamferRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.412, 0.0045, 8, segs),
+      this.materials.titaniumDivider,
+    );
+    lowerChamferRing.rotation.x = Math.PI / 2;
+    lowerChamferRing.position.y = -0.975;
+
+    const microScrews = this.buildMicroCrownScrews(0.382, -0.988, -0.35, 8);
 
     const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.28, 16), this.materials.hitProxy);
     hit.position.y = -0.87;
     hit.userData = { chamber: 3, isChamberObject: false };
     this.sleeveHitMeshes.push(hit);
 
-    this.baseCapGroup.add(body, knurlBand, titaniumLip, hit);
+    this.baseCapGroup.add(body, bottomLatheFace, knurlBand, titaniumLip, lowerChamferRing, microScrews, hit);
   }
 
   private buildChamber03(): void {
-    // Brass wire wish cradle suspending translucent vellum scroll, tungsten filament & sculpted 3D star
+    const segs = Math.min(this.profile.radialSegments, 48);
+    // Spun-brass shimmer cradle base suspending translucent vellum scroll, tungsten filament & sculpted 3D star
     const cradleBase = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.08, 0.1, 0.032, 28),
-      this.materials.champagneBrass,
+      new THREE.CylinderGeometry(0.082, 0.104, 0.032, segs),
+      this.materials.spunBrass,
     );
     cradleBase.position.y = -0.715;
+
+    const cradleTopRing = new THREE.Mesh(
+      new THREE.CircleGeometry(0.081, segs),
+      this.materials.spunBrass,
+    );
+    cradleTopRing.rotation.x = -Math.PI / 2;
+    cradleTopRing.position.y = -0.6985;
 
     const wireRingTop = new THREE.Mesh(
       new THREE.TorusGeometry(0.138, 0.005, 8, 36),
@@ -720,7 +883,6 @@ export class PrecisionCapsuleRig {
     this.wishScrollGroup.position.y = -0.475;
     this.wishScrollGroup.add(scrollCylinder, scrollTie);
 
-    // Sculpted faceted 8-point horological star (#F5D08A) + 2 delicate expanding concentric rings
     this.wishStarMesh = new THREE.Mesh(
       createFacetedHorologicalStarGeometry(0.088, 0.054, 0.024, 0.022),
       this.materials.horologicalStarGold,
@@ -759,6 +921,7 @@ export class PrecisionCapsuleRig {
 
     this.chamber03CoreGroup.add(
       cradleBase,
+      cradleTopRing,
       this.wishCoreInnerGroup,
       this.wishLight,
       this.wishScrollGroup,
@@ -776,7 +939,6 @@ export class PrecisionCapsuleRig {
   }
 
   private buildChamber02(): void {
-    // Dark pedestal cradle behind envelope + dedicated hinged top-flap envelope + interior bone paper + wax seal
     const cradle = new THREE.Mesh(
       new THREE.BoxGeometry(0.18, 0.03, 0.075),
       this.materials.cradleDark,
@@ -792,40 +954,46 @@ export class PrecisionCapsuleRig {
     const envelopeWidth = 0.32;
     const envelopeHeight = 0.22;
 
-    const envelopePocket = new THREE.Mesh(
-      new THREE.BoxGeometry(envelopeWidth, envelopeHeight, 0.012),
-      this.materials.letterPaper,
+    const envelopeBackPanel = new THREE.Mesh(
+      new THREE.BoxGeometry(envelopeWidth, envelopeHeight, 0.004),
+      this.materials.envelopeFlapPaper,
     );
-    envelopePocket.userData = { chamber: 2, isChamberObject: true };
-    this.chamberObjectHitMeshes.push(envelopePocket);
+    envelopeBackPanel.position.z = -0.004;
+    envelopeBackPanel.userData = { chamber: 2, isChamberObject: true };
+    this.chamberObjectHitMeshes.push(envelopeBackPanel);
 
     const pocketInteriorShadow = new THREE.Mesh(
-      new THREE.BoxGeometry(envelopeWidth - 0.044, 0.012, 0.001),
+      new THREE.BoxGeometry(envelopeWidth - 0.024, 0.008, 0.0012),
       this.materials.cradleDark,
     );
-    pocketInteriorShadow.position.set(0, envelopeHeight * 0.5 - 0.008, 0.0064);
+    pocketInteriorShadow.position.set(0, envelopeHeight * 0.5 - 0.005, -0.0012);
 
-    // Folded warm bone-paper sheet tucked inside pocket
     const letterInsertMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(envelopeWidth - 0.03, envelopeHeight - 0.022, 0.0026),
+      new THREE.BoxGeometry(envelopeWidth - 0.036, envelopeHeight - 0.028, 0.0024),
       this.materials.innerLetterPaper,
     );
     letterInsertMesh.userData = { chamber: 2, isChamberObject: true };
     this.chamberObjectHitMeshes.push(letterInsertMesh);
     this.letterInsertGroup.add(letterInsertMesh);
-    this.letterInsertGroup.position.set(0, 0, 0.007);
+    this.letterInsertGroup.position.set(0, -0.004, 0.0012);
 
-    // Dedicated hinged top-flap pivot along the envelope's upper crease line
+    const envelopeFrontPocket = new THREE.Mesh(
+      new THREE.BoxGeometry(envelopeWidth, envelopeHeight - 0.008, 0.0036),
+      this.materials.letterPaper,
+    );
+    envelopeFrontPocket.position.set(0, -0.004, 0.0052);
+    envelopeFrontPocket.userData = { chamber: 2, isChamberObject: true };
+    this.chamberObjectHitMeshes.push(envelopeFrontPocket);
+
     const flapMesh = new THREE.Mesh(
-      createEnvelopeFlapGeometry(envelopeWidth - 0.004, 0.116, 0.0024),
+      createEnvelopeFlapGeometry(envelopeWidth - 0.002, 0.118, 0.0034),
       this.materials.envelopeFlapPaper,
     );
     flapMesh.userData = { chamber: 2, isChamberObject: true };
     this.chamberObjectHitMeshes.push(flapMesh);
     this.envelopeFlapPivot.add(flapMesh);
-    this.envelopeFlapPivot.position.set(0, envelopeHeight * 0.5, 0.0095);
+    this.envelopeFlapPivot.position.set(0, envelopeHeight * 0.5, 0.0088);
 
-    // Glossy vermilion wax seal resting cleanly over the closed flap apex
     const sealOuterRing = new THREE.Mesh(
       new THREE.TorusGeometry(0.048, 0.0038, 10, 28),
       this.materials.champagneBrass,
@@ -850,12 +1018,13 @@ export class PrecisionCapsuleRig {
     this.chamberObjectHitMeshes.push(sealFace);
 
     this.waxSealGroup.add(sealOuterRing, sealBase, sealFace);
-    this.waxSealGroup.position.set(0, -0.008, 0.0135);
+    this.waxSealGroup.position.set(0, -0.008, 0.0145);
 
     this.envelopeAssembly.add(
-      envelopePocket,
+      envelopeBackPanel,
       pocketInteriorShadow,
       this.letterInsertGroup,
+      envelopeFrontPocket,
       this.envelopeFlapPivot,
       this.waxSealGroup,
     );
@@ -888,13 +1057,13 @@ export class PrecisionCapsuleRig {
       new THREE.BoxGeometry(0.024, 0.015, 0.05),
       this.materials.titaniumDivider,
     );
-    rearArm.position.set(0, 0.785, -0.095);
+    rearArm.position.set(0, 0.778, -0.095);
 
     this.chamber01StandRail = new THREE.Mesh(
       new THREE.BoxGeometry(0.4, 0.013, 0.014),
       this.materials.titaniumDivider,
     );
-    this.chamber01StandRail.position.set(0, 0.785, -0.072);
+    this.chamber01StandRail.position.set(0, 0.778, -0.072);
 
     this.chamber01CoreGroup.add(
       standBase,
@@ -908,10 +1077,6 @@ export class PrecisionCapsuleRig {
 
   private disposePhotoCards(): void {
     for (const card of this.photoCards) {
-      const idxHit = this.chamberObjectHitMeshes.indexOf(card.cardGroup.children[0]);
-      if (idxHit >= 0) {
-        this.chamberObjectHitMeshes.splice(idxHit, 1);
-      }
       card.cardGroup.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
           const posIdx = this.chamberObjectHitMeshes.indexOf(obj);
@@ -943,7 +1108,6 @@ export class PrecisionCapsuleRig {
     const count = displayUrls.length > 0 ? displayUrls.length : 2;
     const isUsingCustom = displayUrls.length > 0;
 
-    // Sizing & concave horizontal arc positioning inside Chamber 01 (radius 0.382)
     let cardW = 0.19;
     let cardH = 0.244;
     let spanHalf = 0.115;
@@ -983,21 +1147,27 @@ export class PrecisionCapsuleRig {
       const baseRotY = count === 1 ? 0 : -u * 0.22;
 
       const variant = (i % 3) as 0 | 1 | 2;
-      const defaultTex = createArchivalPhotoTexture(variant);
-      const backTex = createArchivalBackTexture(`0${i + 1} · ARCHIVE`);
+      const defaultTex = createArchivalPhotoTexture(variant, this.profile.maxAnisotropy);
+      const backTex = createArchivalBackTexture(`0${i + 1} · ARCHIVE`, this.profile.maxAnisotropy);
 
+      // Cotton-paper grain bump + satin photo-emulsion vs. matte paper border roughness contrast
       const frontMat = new THREE.MeshPhysicalMaterial({
         map: defaultTex,
-        roughness: 0.74,
+        bumpMap: this.materials.photoPaperBump,
+        bumpScale: 0.0025,
+        roughnessMap: this.materials.photoPaperRoughness,
+        roughness: 0.78,
         metalness: 0.0,
-        clearcoat: 0.26,
-        clearcoatRoughness: 0.22,
+        clearcoat: 0.28,
+        clearcoatRoughness: 0.2,
         opacity: currentAlpha,
         transparent: isFading,
         depthWrite: !isFading,
       });
       const backMat = new THREE.MeshStandardMaterial({
         map: backTex,
+        bumpMap: this.materials.photoPaperBump,
+        bumpScale: 0.002,
         roughness: 0.88,
         metalness: 0.0,
         opacity: currentAlpha,
@@ -1023,7 +1193,7 @@ export class PrecisionCapsuleRig {
 
       const cardGroup = new THREE.Group();
       const cardMesh = new THREE.Mesh(
-        createCurvedPrintBoxGeometry(cardW, cardH, 0.0052),
+        createCurvedPrintBoxGeometry(cardW, cardH, 0.0054),
         [edgeMat, edgeMat, edgeMat, edgeMat, frontMat, backMat],
       );
       cardMesh.userData = { chamber: 1, photoIndex: i, isChamberObject: true };
@@ -1032,29 +1202,30 @@ export class PrecisionCapsuleRig {
       cardGroup.position.set(baseX, centerY, baseZ);
       cardGroup.rotation.set(0, baseRotY, 0);
 
-      // Tiny top-border clip behind the print top edge + rear strut to rail (z = -0.072)
+      // Tiny top-border clip seated cleanly behind the top paper margin + rear strut to rail (z = -0.072)
+      // At x = 0 of the print, curved z center is baseZ - 0.005; back face is baseZ - 0.0077
       const clipGroup = new THREE.Group();
       const clipBackPlate = new THREE.Mesh(
-        new THREE.BoxGeometry(0.024, 0.015, 0.006),
+        new THREE.BoxGeometry(0.022, 0.012, 0.004),
         clipMat,
       );
-      clipBackPlate.position.set(baseX, topEdgeY + 0.003, baseZ - 0.0065);
+      clipBackPlate.position.set(baseX, topEdgeY - 0.002, baseZ - 0.01);
       clipBackPlate.rotation.y = baseRotY;
 
-      // Tiny 3.5mm top rim lip gripping only the paper margin edge (zero front photo obstruction)
       const clipTopLip = new THREE.Mesh(
-        new THREE.BoxGeometry(0.024, 0.004, 0.0085),
+        new THREE.BoxGeometry(0.022, 0.0035, 0.0095),
         clipMat,
       );
-      clipTopLip.position.set(baseX, topEdgeY + 0.01, baseZ - 0.0015);
+      clipTopLip.position.set(baseX, topEdgeY + 0.0025, baseZ - 0.0065);
       clipTopLip.rotation.y = baseRotY;
 
-      const strutDepth = Math.max(0.02, baseZ - -0.072);
+      const strutEndZ = baseZ - 0.011;
+      const strutDepth = Math.max(0.02, strutEndZ - -0.072);
       const rearStrut = new THREE.Mesh(
         new THREE.BoxGeometry(0.007, 0.007, strutDepth),
         clipMat,
       );
-      rearStrut.position.set(baseX, 0.785, -0.072 + strutDepth * 0.5);
+      rearStrut.position.set(baseX, 0.778, -0.072 + strutDepth * 0.5);
 
       clipGroup.add(clipBackPlate, clipTopLip, rearStrut);
       this.chamber01CardsContainer.add(clipGroup, cardGroup);
@@ -1082,7 +1253,7 @@ export class PrecisionCapsuleRig {
 
       if (isUsingCustom && displayUrls[i]) {
         const url = displayUrls[i];
-        createPhotoTextureFromUrl(url, `0${i + 1} · 2026`)
+        createPhotoTextureFromUrl(url, `0${i + 1} · 2026`, this.profile.maxAnisotropy)
           .then((tex) => {
             if (loadToken !== this.photoLoadToken) {
               tex.dispose();
@@ -1101,6 +1272,7 @@ export class PrecisionCapsuleRig {
   }
 
   private buildTopCap(): void {
+    const segs = this.profile.radialSegments;
     const profile = [
       new THREE.Vector2(0.0, 0.89),
       new THREE.Vector2(0.32, 0.89),
@@ -1111,49 +1283,85 @@ export class PrecisionCapsuleRig {
       new THREE.Vector2(0.0, 1.06),
     ];
     const body = new THREE.Mesh(
-      new THREE.LatheGeometry(profile, 56),
+      new THREE.LatheGeometry(profile, segs),
       this.topPrimaryMats.charcoal,
     );
     this.topCapBodyMesh = body;
 
+    // Radial lathe-turned brushed crown top disc
+    const topLatheFace = new THREE.Mesh(
+      new THREE.CircleGeometry(0.283, segs),
+      this.materials.crownFace,
+    );
+    topLatheFace.rotation.x = -Math.PI / 2;
+    topLatheFace.position.y = 1.0585;
+
     const knurlBand = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.409, 0.409, 0.064, 56, 1, true),
+      new THREE.CylinderGeometry(0.409, 0.409, 0.064, segs, 1, true),
       this.materials.knurledCollar,
     );
     knurlBand.position.y = 0.945;
 
     const bezelLip = new THREE.Mesh(
-      new THREE.TorusGeometry(0.404, 0.0095, 12, 56),
+      new THREE.TorusGeometry(0.404, 0.0095, 12, segs),
       this.materials.titaniumDivider,
     );
     bezelLip.rotation.x = Math.PI / 2;
     bezelLip.position.y = 0.895;
 
-    const rubyCup = new THREE.Mesh(
-      new THREE.TorusGeometry(0.02, 0.004, 8, 24),
+    const topChamferRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.381, 0.0045, 8, segs),
       this.materials.titaniumDivider,
     );
-    rubyCup.position.set(0, 1.002, 0.394);
+    topChamferRing.rotation.x = Math.PI / 2;
+    topChamferRing.position.y = 1.03;
+
+    const microScrews = this.buildMicroCrownScrews(0.34, 1.044, 0.28, 8);
+
+    // Sapphire status ruby with machined bezel collar + subtle caustic reflection rim
+    const rubyCollar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.024, 0.027, 0.01, 24),
+      this.materials.titaniumDivider,
+    );
+    rubyCollar.position.set(0, 1.001, 0.391);
+    rubyCollar.rotation.x = Math.PI / 2 - 0.35;
+
+    const rubyCup = new THREE.Mesh(
+      new THREE.TorusGeometry(0.021, 0.0042, 10, 24),
+      this.materials.titaniumDivider,
+    );
+    rubyCup.position.set(0, 1.003, 0.396);
     rubyCup.rotation.x = -0.35;
 
     const ruby = new THREE.Mesh(
-      new THREE.SphereGeometry(0.015, 14, 14),
+      new THREE.SphereGeometry(0.0155, 16, 16),
       this.materials.vermilionRuby,
     );
-    ruby.position.set(0, 1.001, 0.394);
+    ruby.position.set(0, 1.001, 0.396);
 
     const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.22, 16), this.materials.hitProxy);
     hit.position.y = 0.98;
     hit.userData = { chamber: 1, isChamberObject: false };
     this.sleeveHitMeshes.push(hit);
 
-    this.topCapGroup.add(body, knurlBand, bezelLip, rubyCup, ruby, hit);
+    this.topCapGroup.add(
+      body,
+      topLatheFace,
+      knurlBand,
+      bezelLip,
+      topChamferRing,
+      microScrews,
+      rubyCollar,
+      rubyCup,
+      ruby,
+      hit,
+    );
   }
 
   private buildExternalTensionRods(): void {
     const rodGeo = new THREE.CylinderGeometry(0.0095, 0.0095, 1.88, 12);
     const hexGeo = new THREE.CylinderGeometry(0.023, 0.023, 0.032, 6);
-    const collarGeo = new THREE.CylinderGeometry(0.019, 0.019, 0.026, 16);
+    const collarGeo = new THREE.CylinderGeometry(0.0195, 0.0195, 0.028, 20);
     const armGeo = new THREE.BoxGeometry(0.026, 0.024, 0.075);
 
     for (let i = 0; i < 3; i += 1) {
@@ -1171,16 +1379,17 @@ export class PrecisionCapsuleRig {
       const armBot = new THREE.Mesh(armGeo, this.materials.titaniumDivider);
       armBot.position.set(cosA * 0.422, -0.85, sinA * 0.422);
       armBot.rotation.y = Math.atan2(cosA, sinA);
-      const lugBot = new THREE.Mesh(collarGeo, this.materials.titaniumDivider);
+      const lugBot = new THREE.Mesh(collarGeo, this.materials.knurledCollar);
       lugBot.position.set(rx, -0.85, rz);
       const hexBot = new THREE.Mesh(hexGeo, this.materials.champagneBrass);
       hexBot.position.set(rx, -0.9, rz);
+      this.externalHexBotNuts.push(hexBot);
       this.baseCapGroup.add(armBot, lugBot, hexBot);
 
       const armTop = new THREE.Mesh(armGeo, this.materials.titaniumDivider);
       armTop.position.set(cosA * 0.418, 0.94, sinA * 0.418);
       armTop.rotation.y = Math.atan2(cosA, sinA);
-      const lugTop = new THREE.Mesh(collarGeo, this.materials.titaniumDivider);
+      const lugTop = new THREE.Mesh(collarGeo, this.materials.knurledCollar);
       lugTop.position.set(rx, 0.94, rz);
       const hexTop = new THREE.Mesh(hexGeo, this.materials.champagneBrass);
       hexTop.position.set(rx, 0.985, rz);
@@ -1199,12 +1408,12 @@ export class PrecisionCapsuleRig {
     this.activeChamber = config.activeChamber;
     if (config.activeChamber !== null) {
       this.lastIsolatedChamber = config.activeChamber;
+      this.hoveredChamber = null;
     }
     this.stage = config.stage ?? (config.activeChamber !== null ? "inside" : "overview");
     this.activePhotoIndex = Math.max(0, config.activePhotoIndex ?? 0);
     this.autoOrbitEnabled = config.autoOrbit;
 
-    // Update swappable anodized cap materials
     const nextMatKey = config.customization.material;
     this.activeMaterialKey = nextMatKey;
     if (this.baseCapBodyMesh) {
@@ -1214,19 +1423,18 @@ export class PrecisionCapsuleRig {
       this.topCapBodyMesh.material = this.topPrimaryMats[nextMatKey] ?? this.topPrimaryMats.charcoal;
     }
 
-    // Crossfade Lighting Rig targets
     this.targetLightingRig = config.lightingRig;
     const preset = STUDIO_RIG_PRESETS[this.targetLightingRig];
     this.customLightScale = config.customization.environment.lightIntensity;
     this.keyColorTarget.set(preset.keyColor);
     this.rimColorTarget.set(preset.rimColor);
     this.fillColorTarget.set(preset.fillColor);
+    this.cursorColorTarget.set(preset.keyColor);
     this.keyIntTarget = preset.keyIntensity * this.customLightScale;
     this.rimIntTarget = preset.rimIntensity * this.customLightScale;
     this.fillIntTarget = preset.fillIntensity * this.customLightScale;
     this.envIntTarget = preset.envIntensity;
 
-    // Configure OrbitControls interaction mode cleanly
     if (this.stage === "opened") {
       this.controls.enabled = false;
       this.controls.autoRotate = false;
@@ -1246,7 +1454,7 @@ export class PrecisionCapsuleRig {
       this.controls.minPolarAngle = THREE.MathUtils.degToRad(40);
       this.controls.maxPolarAngle = THREE.MathUtils.degToRad(102);
       this.controls.minDistance = 1.85;
-      this.controls.maxDistance = 10.2;
+      this.controls.maxDistance = 10.6;
     }
 
     if (prevStage !== "opened" && this.stage === "opened" && this.activeChamber === 3) {
@@ -1274,8 +1482,18 @@ export class PrecisionCapsuleRig {
   }
 
   setPointerParallax(nx: number, ny: number): void {
-    this.pointerTiltTargetX = THREE.MathUtils.clamp(ny, -1, 1) * 0.045;
-    this.pointerTiltTargetY = THREE.MathUtils.clamp(nx, -1, 1) * 0.055;
+    this.pointerNdcX = THREE.MathUtils.clamp(nx, -1, 1);
+    this.pointerNdcY = THREE.MathUtils.clamp(ny, -1, 1);
+    this.pointerTiltTargetX = this.pointerNdcY * 0.045;
+    this.pointerTiltTargetY = this.pointerNdcX * 0.055;
+  }
+
+  setHoveredChamber(chamber: ChamberIndex | null): void {
+    if (this.stage !== "overview") {
+      this.hoveredChamber = null;
+      return;
+    }
+    this.hoveredChamber = chamber;
   }
 
   triggerLockShake(chamber: ChamberIndex): void {
@@ -1286,6 +1504,7 @@ export class PrecisionCapsuleRig {
   triggerSealSequence(): void {
     this.explodeTarget = 0;
     this.activeChamber = null;
+    this.hoveredChamber = null;
     this.stage = "overview";
     this.sealSpinRemaining = Math.PI * 0.5;
     this.scheduleCameraForMode(true);
@@ -1293,6 +1512,7 @@ export class PrecisionCapsuleRig {
 
   resetView(): void {
     this.activeChamber = null;
+    this.hoveredChamber = null;
     this.stage = "overview";
     this.controls.enabled = true;
     this.controls.minAzimuthAngle = -Infinity;
@@ -1300,8 +1520,14 @@ export class PrecisionCapsuleRig {
     this.controls.minPolarAngle = THREE.MathUtils.degToRad(40);
     this.controls.maxPolarAngle = THREE.MathUtils.degToRad(102);
     this.controls.minDistance = 1.85;
-    this.controls.maxDistance = 10.2;
+    this.controls.maxDistance = 10.6;
     this.scheduleCameraForMode(true);
+  }
+
+  getStudioRingAngleDeg(): number {
+    const az = this.controls.getAzimuthalAngle();
+    const raw = this.pointerNdcX * 0.85 + Math.sin(az) * 1.1;
+    return THREE.MathUtils.clamp(raw, -2.0, 2.0);
   }
 
   private scheduleCameraForMode(forcePolarReset = false): void {
@@ -1311,22 +1537,22 @@ export class PrecisionCapsuleRig {
 
     if (this.activeChamber === 1) {
       this.targetLookY = 0.655;
-      this.presetDistTarget = (isMobile ? 2.35 : 1.46) * drawerPad;
+      this.presetDistTarget = (isMobile ? 2.25 : 1.46) * drawerPad;
       this.presetPolarTarget = THREE.MathUtils.degToRad(84);
       this.presetAzimuthTarget = 0.04;
     } else if (this.activeChamber === 2) {
-      this.targetLookY = this.stage === "opened" ? 0.145 : 0.11;
-      this.presetDistTarget = (isMobile ? 1.88 : 1.24) * drawerPad;
+      this.targetLookY = this.stage === "opened" ? 0.13 : 0.08;
+      this.presetDistTarget = (isMobile ? 1.84 : 1.24) * drawerPad;
       this.presetPolarTarget = THREE.MathUtils.degToRad(84);
       this.presetAzimuthTarget = 0.06;
     } else if (this.activeChamber === 3) {
       this.targetLookY = this.stage === "opened" ? -0.44 : -0.52;
-      this.presetDistTarget = (isMobile ? 2.08 : 1.44) * drawerPad;
+      this.presetDistTarget = (isMobile ? 2.02 : 1.44) * drawerPad;
       this.presetPolarTarget = THREE.MathUtils.degToRad(78);
       this.presetAzimuthTarget = 0.04;
     } else if (isExploded) {
-      this.targetLookY = isMobile ? 0.18 : 0.22;
-      this.presetDistTarget = this.baseCameraDist * (isMobile ? 1.24 : 1.38);
+      this.targetLookY = isMobile ? 0.24 : 0.28;
+      this.presetDistTarget = this.baseCameraDist * (isMobile ? 1.28 : 1.46);
       if (forcePolarReset) {
         this.presetPolarTarget = THREE.MathUtils.degToRad(78);
         this.presetAzimuthTarget = null;
@@ -1349,23 +1575,30 @@ export class PrecisionCapsuleRig {
     this.viewportHeight = Math.max(height, 1);
     this.drawerOpen = drawerOpen;
 
-    this.camera.aspect = this.viewportWidth / this.viewportHeight;
+    const aspect = this.viewportWidth / this.viewportHeight;
+    this.camera.aspect = aspect;
 
+    // Aspect-ratio-aware camera framing across ultrawide (21:9), laptops, tablets, and portrait phones
     const isMobile = this.viewportWidth < 768;
+    const tanHalfV = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
+    const safeVerticalFraction = isMobile ? 0.62 : 0.72;
+    const requiredHeightDist = (2.15 / safeVerticalFraction) / (2 * tanHalfV);
+    const requiredWidthDist = (1.18 / Math.max(aspect, 0.42)) / (2 * tanHalfV);
+    const computedDist = Math.max(requiredHeightDist, requiredWidthDist);
+
     if (isMobile) {
-      this.baseCameraDist = 9.0;
+      this.baseCameraDist = THREE.MathUtils.clamp(computedDist, 6.4, 9.2);
       this.targetViewOffsetX = 0;
-      this.targetViewOffsetY = Math.round(this.viewportHeight * 0.085);
+      this.targetViewOffsetY = Math.round(this.viewportHeight * 0.065);
     } else {
-      const verticalFactor = THREE.MathUtils.clamp(900 / Math.max(this.viewportHeight, 660), 1.0, 1.18);
-      this.baseCameraDist = 5.1 * verticalFactor;
+      this.baseCameraDist = THREE.MathUtils.clamp(computedDist, 4.95, 6.8);
       this.targetViewOffsetX = drawerOpen && this.viewportWidth >= 1024 ? 228 : 0;
       this.targetViewOffsetY = 0;
     }
 
     if (this.elapsed < 0.12) {
-      const dir = new THREE.Vector3(0.24, 0.14, 0.96).normalize();
-      this.camera.position.copy(this.controls.target).addScaledVector(dir, this.baseCameraDist);
+      this.vecTmp.set(0.24, 0.14, 0.96).normalize();
+      this.camera.position.copy(this.controls.target).addScaledVector(this.vecTmp, this.baseCameraDist);
       this.viewOffsetX = this.targetViewOffsetX;
       this.viewOffsetY = this.targetViewOffsetY;
     } else if (
@@ -1405,18 +1638,15 @@ export class PrecisionCapsuleRig {
     );
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
 
-    // When already inside a chamber, prioritize picking the physical chamber objects directly
+    this.hitTargetsScratch.length = 0;
     if (this.activeChamber !== null) {
-      const visibleObjects = this.chamberObjectHitMeshes.filter((obj) => {
-        if (obj.userData?.chamber !== this.activeChamber) return false;
-        let cur: THREE.Object3D | null = obj;
-        while (cur) {
-          if (!cur.visible) return false;
-          cur = cur.parent;
+      for (let i = 0; i < this.chamberObjectHitMeshes.length; i += 1) {
+        const obj = this.chamberObjectHitMeshes[i];
+        if (obj.userData?.chamber === this.activeChamber && isBranchVisible(obj)) {
+          this.hitTargetsScratch.push(obj);
         }
-        return true;
-      });
-      const hits = this.raycaster.intersectObjects(visibleObjects, false);
+      }
+      const hits = this.raycaster.intersectObjects(this.hitTargetsScratch, false);
       if (hits.length === 0) return { hit: false, chamber: null };
       const ud = hits[0].object.userData as {
         chamber?: ChamberIndex;
@@ -1431,16 +1661,15 @@ export class PrecisionCapsuleRig {
       };
     }
 
-    // In overview, test all visible hit targets (sleeves + caps)
-    const activeTargets = [...this.sleeveHitMeshes, ...this.chamberObjectHitMeshes].filter((obj) => {
-      let cur: THREE.Object3D | null = obj;
-      while (cur) {
-        if (!cur.visible) return false;
-        cur = cur.parent;
-      }
-      return true;
-    });
-    const hits = this.raycaster.intersectObjects(activeTargets, false);
+    for (let i = 0; i < this.sleeveHitMeshes.length; i += 1) {
+      const obj = this.sleeveHitMeshes[i];
+      if (isBranchVisible(obj)) this.hitTargetsScratch.push(obj);
+    }
+    for (let i = 0; i < this.chamberObjectHitMeshes.length; i += 1) {
+      const obj = this.chamberObjectHitMeshes[i];
+      if (isBranchVisible(obj)) this.hitTargetsScratch.push(obj);
+    }
+    const hits = this.raycaster.intersectObjects(this.hitTargetsScratch, false);
     if (hits.length === 0) return { hit: false, chamber: null };
     const ud = hits[0].object.userData as {
       chamber?: ChamberIndex;
@@ -1455,10 +1684,71 @@ export class PrecisionCapsuleRig {
     };
   }
 
+  private applyIsolationToGroup(
+    group: THREE.Group,
+    overviewY: number,
+    role: IsolationRole,
+    focusChamber: ChamberIndex | null,
+    iso: number,
+    slideDist: number,
+    thresholdFade: number,
+    alphaLerp: number,
+  ): void {
+    let isolatedY = overviewY;
+    let targetAlpha = 1;
+
+    if (focusChamber !== null && iso > 0.001) {
+      if (role === "lower") {
+        isolatedY = -slideDist;
+        targetAlpha = thresholdFade;
+      } else if (role === "upper") {
+        isolatedY = slideDist;
+        targetAlpha = thresholdFade;
+      } else if (role === "ch1Sleeve") {
+        isolatedY = focusChamber === 1 ? 0 : slideDist;
+        targetAlpha = thresholdFade;
+      } else if (role === "ch1Core") {
+        isolatedY = focusChamber === 1 ? 0 : slideDist;
+        targetAlpha = focusChamber === 1 ? 1 : thresholdFade;
+      } else if (role === "ch2Sleeve") {
+        isolatedY = focusChamber === 2 ? 0 : focusChamber === 1 ? -slideDist : slideDist;
+        targetAlpha = thresholdFade;
+      } else if (role === "ch2Core") {
+        isolatedY = focusChamber === 2 ? 0 : focusChamber === 1 ? -slideDist : slideDist;
+        targetAlpha = focusChamber === 2 ? 1 : thresholdFade;
+      } else if (role === "ch3Sleeve") {
+        isolatedY = focusChamber === 3 ? 0 : -slideDist;
+        targetAlpha = thresholdFade;
+      } else if (role === "ch3Core") {
+        isolatedY = focusChamber === 3 ? 0 : -slideDist;
+        targetAlpha = focusChamber === 3 ? 1 : thresholdFade;
+      }
+    }
+
+    const groupRec = this.fadeGroups.get(group);
+    const prevAlpha = groupRec ? groupRec.alpha : 1;
+    const nextAlpha = prevAlpha + (targetAlpha - prevAlpha) * alphaLerp;
+
+    group.position.y = THREE.MathUtils.lerp(overviewY, isolatedY, iso);
+    this.setFadeGroupAlpha(group, nextAlpha);
+  }
+
   isSettled(): boolean {
     if (this.lockShakeTime > 0.01) return false;
     if (this.sealSpinRemaining > 0.005) return false;
-    if (this.presetDistTarget !== null || this.presetPolarTarget !== null || this.presetAzimuthTarget !== null) {
+    if (Math.abs(this.explodeTarget - this.explodeCurrent) > 0.006) return false;
+    if (Math.abs(this.explodeCurrent - this.explodeCoreFollow) > 0.006) return false;
+    if (
+      Math.abs(this.targetViewOffsetX - this.viewOffsetX) > 0.5 ||
+      Math.abs(this.targetViewOffsetY - this.viewOffsetY) > 0.5
+    ) {
+      return false;
+    }
+    if (
+      this.presetDistTarget !== null ||
+      this.presetPolarTarget !== null ||
+      this.presetAzimuthTarget !== null
+    ) {
       return false;
     }
 
@@ -1474,11 +1764,11 @@ export class PrecisionCapsuleRig {
       if (Math.abs(wishTarget - this.wishOpenProgress) > 0.01) return false;
     }
     if (this.activeChamber === 1) {
-      for (const card of this.photoCards) {
+      const len = Math.max(this.photoCards.length, 1);
+      for (let i = 0; i < this.photoCards.length; i += 1) {
+        const card = this.photoCards[i];
         const targetLift =
-          this.stage === "opened" && card.photoIndex === this.activePhotoIndex % Math.max(this.photoCards.length, 1)
-            ? 1
-            : 0;
+          this.stage === "opened" && card.photoIndex === this.activePhotoIndex % len ? 1 : 0;
         if (Math.abs(targetLift - card.liftProgress) > 0.015) return false;
       }
     }
@@ -1488,19 +1778,34 @@ export class PrecisionCapsuleRig {
   update(dt: number, animateMotion: boolean): void {
     this.elapsed += dt;
 
-    // 1. Crossfade Lighting Studio Rig smoothly (~5x/sec exponential)
+    // 1. Crossfade Lighting Studio Rig & Cursor-Tracked Specular Softbox Light
     const lightLerp = 1 - Math.exp(-5 * dt);
     this.keyColorCur.lerp(this.keyColorTarget, lightLerp);
     this.rimColorCur.lerp(this.rimColorTarget, lightLerp);
     this.fillColorCur.lerp(this.fillColorTarget, lightLerp);
+    this.cursorColorCur.lerp(this.cursorColorTarget, lightLerp);
     this.keyLight.color.copy(this.keyColorCur);
     this.rimLight.color.copy(this.rimColorCur);
     this.fillLight.color.copy(this.fillColorCur);
+    this.cursorSpecularLight.color.copy(this.cursorColorCur);
+
     this.keyLight.intensity += (this.keyIntTarget - this.keyLight.intensity) * lightLerp;
     this.rimLight.intensity += (this.rimIntTarget - this.rimLight.intensity) * lightLerp;
     this.fillLight.intensity += (this.fillIntTarget - this.fillLight.intensity) * lightLerp;
     this.scene.environmentIntensity +=
       (this.envIntTarget - this.scene.environmentIntensity) * lightLerp;
+
+    const specLerp = 1 - Math.exp(-7 * dt);
+    const targetCursorX = this.pointerNdcX * 2.55;
+    const targetCursorY = 0.55 - this.pointerNdcY * 1.25;
+    this.cursorLightX += (targetCursorX - this.cursorLightX) * specLerp;
+    this.cursorLightY += (targetCursorY - this.cursorLightY) * specLerp;
+    this.cursorSpecularLight.position.set(
+      this.cursorLightX,
+      this.cursorLightY,
+      3.1 - Math.abs(this.pointerNdcX) * 0.45,
+    );
+    this.cursorSpecularLight.intensity = 1.35 * this.customLightScale;
 
     // 2. Smooth view offset interpolation
     const offsetLerp = 1 - Math.exp(-8 * dt);
@@ -1535,11 +1840,30 @@ export class PrecisionCapsuleRig {
       }
     }
 
-    // 4. Damped Explode & True Chamber Isolation state
+    // 4. Two-Stage Mechanical Explode Choreography (0->15% Bayonet Unlock, 15->100% Spring-Damped Separation)
     const expLerp = 1 - Math.exp(-9.5 * dt);
     this.explodeCurrent += (this.explodeTarget - this.explodeCurrent) * expLerp;
-    const e = this.explodeCurrent;
 
+    // Secondary follow-through spring (~75ms lag + buoyant inertia for keepsakes inside chambers)
+    if (!animateMotion) {
+      this.explodeCoreFollow = this.explodeCurrent;
+      this.explodeCoreVel = 0;
+    } else {
+      const springForce = (this.explodeCurrent - this.explodeCoreFollow) * 76;
+      this.explodeCoreVel = (this.explodeCoreVel + springForce * dt) * Math.exp(-13.5 * dt);
+      this.explodeCoreFollow = THREE.MathUtils.clamp(
+        this.explodeCoreFollow + this.explodeCoreVel * dt,
+        -0.04,
+        1.06,
+      );
+    }
+
+    const mechOuter = computeExplodeMechanics(this.explodeCurrent);
+    const mechCore = computeExplodeMechanics(Math.max(0, this.explodeCoreFollow));
+    const sepOuter = mechOuter.separationPhase;
+    const sepCore = mechCore.separationPhase;
+
+    // 5. True Chamber Isolation
     const isoTarget = this.activeChamber !== null ? 1 : 0;
     const isoLerp = 1 - Math.exp(-(animateMotion ? 10 : 35) * dt);
     this.isolationCurrent += (isoTarget - this.isolationCurrent) * isoLerp;
@@ -1550,85 +1874,146 @@ export class PrecisionCapsuleRig {
     const focusChamber = this.activeChamber ?? this.lastIsolatedChamber;
     const slideDist = 1.68;
     const thresholdFade = Math.max(0, 1 - iso * 2.25);
+    const alphaLerp = 1 - Math.exp(-(animateMotion ? 16 : 40) * dt);
 
-    // Helper computes position Y + fade alpha for every assembly smoothly
-    const applyIsolation = (
-      group: THREE.Group,
-      overviewY: number,
-      role: "lower" | "upper" | "ch1Core" | "ch1Sleeve" | "ch2Core" | "ch2Sleeve" | "ch3Core" | "ch3Sleeve",
-    ) => {
-      let isolatedY = overviewY;
-      let targetAlpha = 1;
-
-      if (focusChamber !== null && iso > 0.001) {
-        if (role === "lower") {
-          isolatedY = -slideDist;
-          targetAlpha = thresholdFade;
-        } else if (role === "upper") {
-          isolatedY = slideDist;
-          targetAlpha = thresholdFade;
-        } else if (role === "ch1Sleeve") {
-          isolatedY = focusChamber === 1 ? 0 : slideDist;
-          targetAlpha = thresholdFade;
-        } else if (role === "ch1Core") {
-          isolatedY = focusChamber === 1 ? 0 : slideDist;
-          targetAlpha = focusChamber === 1 ? 1 : thresholdFade;
-        } else if (role === "ch2Sleeve") {
-          isolatedY = focusChamber === 2 ? 0 : focusChamber === 1 ? -slideDist : slideDist;
-          targetAlpha = thresholdFade;
-        } else if (role === "ch2Core") {
-          isolatedY = focusChamber === 2 ? 0 : focusChamber === 1 ? -slideDist : slideDist;
-          targetAlpha = focusChamber === 2 ? 1 : thresholdFade;
-        } else if (role === "ch3Sleeve") {
-          isolatedY = focusChamber === 3 ? 0 : -slideDist;
-          targetAlpha = thresholdFade;
-        } else if (role === "ch3Core") {
-          isolatedY = focusChamber === 3 ? 0 : -slideDist;
-          targetAlpha = focusChamber === 3 ? 1 : thresholdFade;
-        }
-      }
-
-      // When activeChamber switches directly between chambers while iso=1, fade smoothly using per-group alpha
-      const groupRec = this.fadeGroups.get(group);
-      const prevAlpha = groupRec ? groupRec.alpha : 1;
-      const nextAlpha =
-        prevAlpha +
-        (targetAlpha - prevAlpha) * (1 - Math.exp(-(animateMotion ? 16 : 40) * dt));
-
-      group.position.y = THREE.MathUtils.lerp(overviewY, isolatedY, iso);
-      this.setFadeGroupAlpha(group, nextAlpha);
-    };
-
-    applyIsolation(this.baseCapGroup, -0.34 * e, "lower");
-    applyIsolation(this.chamber03SleeveGroup, -0.31 * e, "ch3Sleeve");
-    applyIsolation(this.chamber03CoreGroup, -0.15 * e, "ch3Core");
-    applyIsolation(
+    this.applyIsolationToGroup(
+      this.baseCapGroup,
+      -0.34 * sepOuter,
+      "lower",
+      focusChamber,
+      iso,
+      slideDist,
+      thresholdFade,
+      alphaLerp,
+    );
+    this.applyIsolationToGroup(
+      this.chamber03SleeveGroup,
+      -0.31 * sepOuter,
+      "ch3Sleeve",
+      focusChamber,
+      iso,
+      slideDist,
+      thresholdFade,
+      alphaLerp,
+    );
+    this.applyIsolationToGroup(
+      this.chamber03CoreGroup,
+      -0.15 * sepCore,
+      "ch3Core",
+      focusChamber,
+      iso,
+      slideDist,
+      thresholdFade,
+      alphaLerp,
+    );
+    this.applyIsolationToGroup(
       this.midLowerDividerGroup,
-      -0.05 * e,
+      -0.05 * sepOuter,
       focusChamber === 3 ? "upper" : "lower",
+      focusChamber,
+      iso,
+      slideDist,
+      thresholdFade,
+      alphaLerp,
     );
-    applyIsolation(this.chamber02CoreGroup, 0.08 * e, "ch2Core");
-    applyIsolation(this.chamber02SleeveGroup, 0.22 * e, "ch2Sleeve");
-    applyIsolation(
+    this.applyIsolationToGroup(
+      this.chamber02CoreGroup,
+      0.08 * sepCore,
+      "ch2Core",
+      focusChamber,
+      iso,
+      slideDist,
+      thresholdFade,
+      alphaLerp,
+    );
+    this.applyIsolationToGroup(
+      this.chamber02SleeveGroup,
+      0.22 * sepOuter,
+      "ch2Sleeve",
+      focusChamber,
+      iso,
+      slideDist,
+      thresholdFade,
+      alphaLerp,
+    );
+    this.applyIsolationToGroup(
       this.midUpperDividerGroup,
-      0.34 * e,
+      0.34 * sepOuter,
       focusChamber === 1 ? "lower" : "upper",
+      focusChamber,
+      iso,
+      slideDist,
+      thresholdFade,
+      alphaLerp,
     );
-    applyIsolation(this.chamber01CoreGroup, 0.48 * e, "ch1Core");
-    applyIsolation(this.chamber01SleeveGroup, 0.67 * e, "ch1Sleeve");
-    applyIsolation(this.topCapGroup, 0.85 * e, "upper");
+    this.applyIsolationToGroup(
+      this.chamber01CoreGroup,
+      0.48 * sepCore,
+      "ch1Core",
+      focusChamber,
+      iso,
+      slideDist,
+      thresholdFade,
+      alphaLerp,
+    );
+    this.applyIsolationToGroup(
+      this.chamber01SleeveGroup,
+      0.67 * sepOuter,
+      "ch1Sleeve",
+      focusChamber,
+      iso,
+      slideDist,
+      thresholdFade,
+      alphaLerp,
+    );
+    this.applyIsolationToGroup(
+      this.topCapGroup,
+      0.85 * sepOuter,
+      "upper",
+      focusChamber,
+      iso,
+      slideDist,
+      thresholdFade,
+      alphaLerp,
+    );
 
-    // External tension rods & hex nuts fade out cleanly during chamber dive
-    this.topCapGroup.rotation.y =
-      Math.sin(THREE.MathUtils.smoothstep(e, 0, 0.45) * Math.PI) * 0.2 * (1 - iso);
-    for (const hex of this.externalHexTopNuts) {
-      hex.rotation.y = e * Math.PI * 1.5;
+    // Bayonet quarter-turn unlock (18°) on top & bottom crowns + locking hex collars unseating (0% -> 15%)
+    const unlockRot = mechOuter.bayonetAngleRad * (1 - iso);
+    this.topCapGroup.rotation.y = unlockRot;
+    this.baseCapGroup.rotation.y = -unlockRot;
+
+    const nutUnseat = mechOuter.bayonetPhase * 0.026;
+    for (let i = 0; i < this.externalHexTopNuts.length; i += 1) {
+      this.externalHexTopNuts[i].rotation.y = mechOuter.bayonetPhase * Math.PI * 0.75 + sepOuter * Math.PI;
+      this.externalHexTopNuts[i].position.y = 0.985 + nutUnseat;
     }
-    this.externalRodsGroup.position.y = 0.255 * e;
-    this.externalRodsGroup.scale.y = 1 + 0.63 * e;
+    for (let i = 0; i < this.externalHexBotNuts.length; i += 1) {
+      this.externalHexBotNuts[i].rotation.y = -mechOuter.bayonetPhase * Math.PI * 0.75 - sepOuter * Math.PI;
+      this.externalHexBotNuts[i].position.y = -0.9 - nutUnseat;
+    }
+    this.externalRodsGroup.position.y = 0.255 * sepOuter;
+    this.externalRodsGroup.scale.y = 1 + 0.63 * sepOuter;
     this.setFadeGroupAlpha(this.externalRodsGroup, thresholdFade);
 
-    // 5. Tactile Lock Shake (for locked real capsules when user tries to open an interior item)
+    // 6. Direct 3D Hover Blends & Titanium Rim Illumination
+    const hoverLerp = 1 - Math.exp(-10 * dt);
+    for (let c = 0; c < 3; c += 1) {
+      const ch = (c + 1) as ChamberIndex;
+      const target = this.stage === "overview" && this.hoveredChamber === ch ? 1 : 0;
+      this.hoverBlends[c] += (target - this.hoverBlends[c]) * hoverLerp;
+
+      const trimMats = this.chamberTrimMats[ch];
+      const glowAmt = this.hoverBlends[c] * 0.28 * (1 - iso);
+      for (let m = 0; m < trimMats.length; m += 1) {
+        trimMats[m].emissive.copy(this.trimHighlightColor);
+        trimMats[m].emissiveIntensity = glowAmt;
+      }
+    }
+    const hover1 = this.hoverBlends[0];
+    const hover2 = this.hoverBlends[1];
+    const hover3 = this.hoverBlends[2];
+
+    // 7. Tactile Lock Shake
     let shakeOffsetX = 0;
     if (this.lockShakeTime > 0) {
       this.lockShakeTime = Math.max(0, this.lockShakeTime - dt);
@@ -1639,17 +2024,19 @@ export class PrecisionCapsuleRig {
       }
     }
 
-    // 6. Chamber 01 Photo Card Choreography (Fan + Dive-Into-Photo Lift)
+    // 8. Chamber 01 Photo Card Choreography (Fan + Hover ~4° Fan & Tilt + Dive-Into-Photo Lift)
     const sway = animateMotion && this.stage === "overview" ? Math.sin(this.elapsed * 1.4) : 0;
-    const fanOpen = e * 0.08 + (this.activeChamber === 1 ? 0.06 : 0);
+    const fanOpen = sepCore * 0.08 + (this.activeChamber === 1 ? 0.06 : 0) + hover1 * 0.08;
     const activeCardIdx =
       this.photoCards.length > 0 ? this.activePhotoIndex % this.photoCards.length : 0;
 
     this.chamber01CardsContainer.position.x = this.lockShakeChamber === 1 ? shakeOffsetX : 0;
     const cardLerp = 1 - Math.exp(-(animateMotion ? 10 : 35) * dt);
 
-    for (const card of this.photoCards) {
-      const isLifting = this.activeChamber === 1 && this.stage === "opened" && card.photoIndex === activeCardIdx;
+    for (let i = 0; i < this.photoCards.length; i += 1) {
+      const card = this.photoCards[i];
+      const isLifting =
+        this.activeChamber === 1 && this.stage === "opened" && card.photoIndex === activeCardIdx;
       const targetLift = isLifting ? 1 : 0;
       card.liftProgress += (targetLift - card.liftProgress) * cardLerp;
       const lp = card.liftProgress;
@@ -1657,16 +2044,22 @@ export class PrecisionCapsuleRig {
       const fannedX = card.baseX * (1 + fanOpen);
       const targetX = THREE.MathUtils.lerp(fannedX, 0, lp);
       const targetY = THREE.MathUtils.lerp(card.baseY, 0.655, lp);
-      const targetZ = THREE.MathUtils.lerp(card.baseZ, 0.44, lp);
-      const targetRotY = THREE.MathUtils.lerp(card.baseRotY + sway * 0.015 * (card.baseX < 0 ? 1 : -1), 0, lp);
+      const targetZ = THREE.MathUtils.lerp(card.baseZ + hover1 * 0.008, 0.44, lp);
+      const hoverFanSign = card.baseX === 0 ? 0 : card.baseX < 0 ? 1 : -1;
+      const targetRotY = THREE.MathUtils.lerp(
+        card.baseRotY + sway * 0.015 * hoverFanSign + hover1 * 0.07 * hoverFanSign,
+        0,
+        lp,
+      );
+      const targetRotX = THREE.MathUtils.lerp(hover1 * 0.045, 0, lp);
       const targetScale = THREE.MathUtils.lerp(1, 1.38, lp);
 
       card.cardGroup.position.set(targetX, targetY, targetZ);
-      card.cardGroup.rotation.set(0, targetRotY, 0);
+      card.cardGroup.rotation.set(targetRotX, targetRotY, 0);
       card.cardGroup.scale.setScalar(targetScale);
     }
 
-    // 7. Chamber 02 Envelope Choreography (Wax Seal Pop -> Hinged Flap Fold -> Bone Letter Slide)
+    // 9. Chamber 02 Envelope Choreography (Hover 2mm Lift + Wax Seal Pop -> Hinged Flap -> Bone Letter Slide)
     const noteTarget = this.activeChamber === 2 && this.stage === "opened" ? 1 : 0;
     const noteRate = noteTarget > this.noteOpenProgress ? 1 / 1.02 : 1 / 0.68;
     if (this.noteOpenProgress < noteTarget) {
@@ -1681,36 +2074,35 @@ export class PrecisionCapsuleRig {
     const tLetter = THREE.MathUtils.smoothstep(np, 0.5, 0.98);
     const tTilt = THREE.MathUtils.smoothstep(np, 0.0, 0.42);
 
-    const ch2Inspect = e * 0.14 + (this.activeChamber === 2 ? 0.08 : 0);
+    const ch2Inspect = sepCore * 0.14 + (this.activeChamber === 2 ? 0.08 : 0);
     this.envelopeAssembly.position.x = this.lockShakeChamber === 2 ? shakeOffsetX : 0;
-    this.envelopeAssembly.position.z = 0.015 + ch2Inspect * 0.18;
+    this.envelopeAssembly.position.y = 0.11 + hover2 * 0.012;
+    this.envelopeAssembly.position.z = 0.015 + ch2Inspect * 0.18 + hover2 * 0.008;
     this.envelopeAssembly.rotation.set(
-      THREE.MathUtils.lerp(-0.14 + ch2Inspect * 0.25, -0.02, tTilt),
-      THREE.MathUtils.lerp(0.12, 0.02, tTilt),
+      THREE.MathUtils.lerp(-0.14 + ch2Inspect * 0.25 + hover2 * 0.04, -0.02, tTilt),
+      THREE.MathUtils.lerp(0.12 - hover2 * 0.05, 0.02, tTilt),
       THREE.MathUtils.lerp(0.03, 0, tTilt),
     );
 
-    // Wax seal pop & dissolve
-    this.waxSealGroup.position.z = 0.0135 + tSeal * 0.09;
+    this.waxSealGroup.position.z = 0.0145 + tSeal * 0.09;
     this.waxSealGroup.position.y = -0.008 + tSeal * 0.02;
     this.waxSealGroup.rotation.x = -tSeal * 0.42;
     const ch2Alpha = this.fadeGroups.get(this.chamber02CoreGroup)?.alpha ?? 1;
     const waxAlpha = (1 - tSeal) * ch2Alpha;
     this.waxSealGroup.visible = waxAlpha > 0.02;
-    for (const wm of this.waxSealMats) {
+    for (let i = 0; i < this.waxSealMats.length; i += 1) {
+      const wm = this.waxSealMats[i];
       wm.opacity = waxAlpha;
       wm.transparent = waxAlpha < 0.995;
       wm.depthWrite = waxAlpha >= 0.995;
     }
 
-    // Hinged top flap opens smoothly around top crease (0 -> -165 deg)
     this.envelopeFlapPivot.rotation.x = -tFlap * THREE.MathUtils.degToRad(165);
-
-    // Folded warm bone paper slides upward out of envelope pocket toward camera
-    this.letterInsertGroup.position.set(0, tLetter * 0.23, 0.007 + tLetter * 0.14);
+    const letterSlideZ = 0.0012 + THREE.MathUtils.smoothstep(tLetter, 0.25, 0.95) * 0.135;
+    this.letterInsertGroup.position.set(0, -0.004 + tLetter * 0.23, letterSlideZ);
     this.letterInsertGroup.rotation.x = tLetter * 0.08;
 
-    // 8. Chamber 03 Wish Core & Sculpted Faceted 3D Star Pop-Up Choreography
+    // 10. Chamber 03 Wish Core & Sculpted Faceted 3D Star Pop-Up Choreography
     const wishTarget = this.activeChamber === 3 && this.stage === "opened" ? 1 : 0;
     const wishRate = wishTarget > this.wishOpenProgress ? 1 / 0.7 : 1 / 0.52;
     if (this.wishOpenProgress < wishTarget) {
@@ -1719,7 +2111,6 @@ export class PrecisionCapsuleRig {
       this.wishOpenProgress = Math.max(wishTarget, this.wishOpenProgress - dt * wishRate);
     }
     const wp = !animateMotion ? wishTarget : this.wishOpenProgress;
-    // Elastic spring overshoot curve peaking cleanly ~1.13 at 68% before settling to 1.0
     const wpSpring =
       wp <= 0
         ? 0
@@ -1731,56 +2122,30 @@ export class PrecisionCapsuleRig {
     this.chamber03CoreGroup.position.x = this.lockShakeChamber === 3 ? shakeOffsetX : 0;
 
     if (animateMotion) {
-      this.wishCoreInnerGroup.rotation.y += dt * (this.activeChamber === 3 ? 0.55 : 0.36);
+      this.wishCoreInnerGroup.rotation.y += dt * (this.activeChamber === 3 ? 0.55 : 0.36 + hover3 * 0.28);
     }
 
-    // Star pops upward out of core, scales cleanly, and performs graceful spin
-    this.wishStarGroup.position.set(0, -0.49 + this.wishPopOvershoot * 0.23, 0.015 + wp * 0.035);
-    this.wishStarGroup.scale.setScalar(0.52 + this.wishPopOvershoot * 0.62);
+    this.wishStarGroup.position.set(0, -0.49 + this.wishPopOvershoot * 0.23 + hover3 * 0.012, 0.015 + wp * 0.035);
+    this.wishStarGroup.scale.setScalar(0.52 + this.wishPopOvershoot * 0.62 + hover3 * 0.06);
     if (animateMotion) {
-      this.wishStarGroup.rotation.y += dt * (wp > 0.1 ? 0.85 : 0.32);
+      this.wishStarGroup.rotation.y += dt * (wp > 0.1 ? 0.85 : 0.32 + hover3 * 0.3);
     }
     if (this.wishStarMat) {
-      this.wishStarMat.emissiveIntensity = 0.22 + wp * 0.65;
+      this.wishStarMat.emissiveIntensity = 0.22 + wp * 0.65 + hover3 * 0.18;
     }
 
-    // Vellum scroll gently drops slightly out of the star's upper clearing
-    this.wishScrollGroup.position.y = -0.475 - wp * 0.045;
+    this.wishScrollGroup.position.y = -0.475 - wp * 0.045 + hover3 * 0.014;
 
-    // 1–2 delicate expanding concentric rings during star pop
     const ch3Alpha = this.fadeGroups.get(this.chamber03CoreGroup)?.alpha ?? 1;
     if (wp > 0.04) {
       this.wishRingTime += dt;
     } else {
       this.wishRingTime = 0;
     }
-    const updateRing = (
-      ring: THREE.Mesh | null,
-      mat: THREE.MeshBasicMaterial | null,
-      delay: number,
-    ) => {
-      if (!ring || !mat) return;
-      if (wp <= 0.04 || !animateMotion) {
-        ring.visible = false;
-        mat.opacity = 0;
-        return;
-      }
-      const cycle = ((this.wishRingTime - delay) % 1.4 + 1.4) % 1.4;
-      const t = THREE.MathUtils.clamp(cycle / 1.25, 0, 1);
-      if (this.wishRingTime < delay) {
-        ring.visible = false;
-        return;
-      }
-      ring.visible = ch3Alpha > 0.02;
-      const scale = 0.45 + t * 1.95;
-      ring.scale.setScalar(scale);
-      ring.position.y = -0.26;
-      mat.opacity = Math.sin(t * Math.PI) * 0.58 * wp * ch3Alpha;
-    };
-    updateRing(this.wishRingA, this.wishRingMatA, 0.0);
-    updateRing(this.wishRingB, this.wishRingMatB, 0.45);
+    this.updateWishRing(this.wishRingA, this.wishRingMatA, 0.0, wp, ch3Alpha, animateMotion);
+    this.updateWishRing(this.wishRingB, this.wishRingMatB, 0.45, wp, ch3Alpha, animateMotion);
 
-    // 9. Damped Target lookY & Interruptible Preset Camera Transitions (including Azimuth!)
+    // 11. Damped Target lookY & Interruptible Preset Camera Transitions
     const camLerp = 1 - Math.exp(-(animateMotion ? 7.5 : 30) * dt);
     this.controls.target.y += (this.targetLookY - this.controls.target.y) * camLerp;
 
@@ -1834,45 +2199,45 @@ export class PrecisionCapsuleRig {
       }
     }
 
-    // 10. Seal spin lock
+    // 12. Seal spin lock
     if (this.sealSpinRemaining > 0.001) {
       const step = this.sealSpinRemaining * (1 - Math.exp(-8 * dt));
       this.capsuleRoot.rotation.y += step;
       this.sealSpinRemaining -= step;
     }
 
-    // 11. Breathing countdown ruby, tungsten wish core & point light pulse
+    // 13. Breathing countdown ruby, tungsten wish core & point light pulse
     const secFrac = (Date.now() % 1000) / 1000;
     const breath = animateMotion ? 0.5 + 0.5 * Math.sin(secFrac * Math.PI * 2) : 0.5;
     const wishBase = this.wishActive ? 2.4 : 1.55;
     if (this.wishFilamentMat) {
       this.wishFilamentMat.emissiveIntensity =
-        wishBase + breath * (this.wishActive ? 0.7 : 0.45) + wp * 1.1;
+        wishBase + breath * (this.wishActive ? 0.7 : 0.45) + wp * 1.1 + hover3 * 0.65;
     }
     const pulseWave = wp > 0 && wp < 0.85 ? Math.sin((wp / 0.85) * Math.PI) * 1.6 : 0;
     this.wishLight.intensity =
-      (this.wishActive ? 1.45 : 0.8) + breath * 0.24 + wp * 0.9 + pulseWave;
+      (this.wishActive ? 1.45 : 0.8) + breath * 0.24 + wp * 0.9 + pulseWave + hover3 * 0.32;
 
     if (this.rubyMat) {
-      this.rubyMat.emissiveIntensity = animateMotion ? (secFrac < 0.22 ? 1.5 : 0.28) : 0.28;
+      this.rubyMat.emissiveIntensity = animateMotion ? (secFrac < 0.22 ? 1.65 : 0.32) : 0.32;
     }
 
-    // 12. Vermilion wax pulse while typing note
+    // 14. Vermilion wax pulse while typing note or hovering Chamber 02
     if (this.noteActive && np < 0.05) {
       const pulse = animateMotion ? 0.5 + 0.5 * Math.sin(this.elapsed * 4.2) : 0.5;
-      for (const wm of this.waxSealMats) {
-        wm.emissiveIntensity = 0.28 + pulse * 0.3;
+      for (let i = 0; i < this.waxSealMats.length; i += 1) {
+        this.waxSealMats[i].emissiveIntensity = 0.28 + pulse * 0.3;
       }
       this.waxSealGroup.scale.setScalar(1 + pulse * 0.06);
     } else {
-      for (const wm of this.waxSealMats) {
-        wm.emissiveIntensity = 0.06;
+      for (let i = 0; i < this.waxSealMats.length; i += 1) {
+        this.waxSealMats[i].emissiveIntensity = 0.06 + hover2 * 0.24;
       }
-      this.waxSealGroup.scale.setScalar(1 + tSeal * 0.14);
+      this.waxSealGroup.scale.setScalar(1 + tSeal * 0.14 + hover2 * 0.03);
     }
 
-    // 13. Subtle weightless capsule float + pointer micro-parallax (gentle inside chambers too)
-    const floatAmp = this.activeChamber !== null ? 0.004 : 0.018;
+    // 15. Subtle organic levitation breathing + pointer micro-parallax
+    const floatAmp = this.activeChamber !== null ? 0.004 : 0.016;
     const floatY = animateMotion && !this.drawerOpen ? Math.sin(this.elapsed * 1.15) * floatAmp : 0;
     this.capsuleRoot.position.y = floatY;
 
@@ -1888,8 +2253,26 @@ export class PrecisionCapsuleRig {
     this.capsuleRoot.rotation.x = this.pointerTiltX;
     this.capsuleRoot.rotation.z = -this.pointerTiltY * 0.65;
 
-    // 14. Contact shadow fades cleanly out when inside an isolated chamber
-    const shadowLift = Math.max(0, e * 0.34 - floatY);
+    // 16. Slow deterministic Brownian drift for studio dust motes
+    const dustAlpha = 0.17 * (1 - iso * 0.6);
+    this.materials.dustMote.opacity = dustAlpha;
+    this.dustPoints.visible = dustAlpha > 0.02 && !this.drawerOpen;
+    if (animateMotion && this.dustPoints.visible) {
+      const posAttr = this.dustPoints.geometry.getAttribute("position") as THREE.BufferAttribute;
+      const arr = posAttr.array as Float32Array;
+      const count = this.dustPhases.length;
+      for (let i = 0; i < count; i += 1) {
+        const ph = this.dustPhases[i];
+        const i3 = i * 3;
+        arr[i3] = this.dustBasePositions[i3] + Math.sin(this.elapsed * 0.28 + ph) * 0.08;
+        arr[i3 + 1] = this.dustBasePositions[i3 + 1] + Math.cos(this.elapsed * 0.22 + ph * 1.3) * 0.09;
+        arr[i3 + 2] = this.dustBasePositions[i3 + 2] + Math.sin(this.elapsed * 0.24 + ph * 0.7) * 0.08;
+      }
+      posAttr.needsUpdate = true;
+    }
+
+    // 17. Contact shadow fades cleanly out when inside an isolated chamber
+    const shadowLift = Math.max(0, sepOuter * 0.34 - floatY);
     this.contactShadowMesh.scale.setScalar(1 + shadowLift * 0.32);
     const shadowOpacity = THREE.MathUtils.clamp(0.76 - shadowLift * 0.42, 0.38, 0.8) * (1 - iso);
     this.materials.contactShadow.opacity = shadowOpacity;
@@ -1898,19 +2281,49 @@ export class PrecisionCapsuleRig {
     this.controls.update();
   }
 
+  private updateWishRing(
+    ring: THREE.Mesh | null,
+    mat: THREE.MeshBasicMaterial | null,
+    delay: number,
+    wp: number,
+    ch3Alpha: number,
+    animateMotion: boolean,
+  ): void {
+    if (!ring || !mat) return;
+    if (wp <= 0.04 || !animateMotion) {
+      ring.visible = false;
+      mat.opacity = 0;
+      return;
+    }
+    const cycle = (((this.wishRingTime - delay) % 1.4) + 1.4) % 1.4;
+    const t = THREE.MathUtils.clamp(cycle / 1.25, 0, 1);
+    if (this.wishRingTime < delay) {
+      ring.visible = false;
+      return;
+    }
+    ring.visible = ch3Alpha > 0.02;
+    const scale = 0.45 + t * 1.95;
+    ring.scale.setScalar(scale);
+    ring.position.y = -0.26;
+    mat.opacity = Math.sin(t * Math.PI) * 0.58 * wp * ch3Alpha;
+  }
+
   dispose(): void {
     this.controls.removeEventListener("start", this.handleOrbitStart);
     this.controls.removeEventListener("end", this.handleOrbitEnd);
     this.controls.dispose();
 
     this.disposePhotoCards();
-    for (const mat of this.allClonedMaterials) {
-      mat.dispose();
+    for (let i = 0; i < this.allClonedMaterials.length; i += 1) {
+      this.allClonedMaterials[i].dispose();
     }
     this.materials.dispose();
 
     this.scene.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
+      if (obj instanceof THREE.InstancedMesh) {
+        obj.geometry?.dispose();
+        obj.dispose();
+      } else if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
         obj.geometry?.dispose();
       }
     });

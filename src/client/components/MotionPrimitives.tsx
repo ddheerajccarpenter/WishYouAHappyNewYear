@@ -1,5 +1,7 @@
 import React, { useEffect, useId, useRef } from "react";
 import { AlertTriangle, RefreshCw, X } from "lucide-react";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
+import { GlassSurfaceProvider } from "@/components/liquid-glass/glass-surface";
 
 export function AccessibleModal({
   isOpen,
@@ -37,37 +39,41 @@ export function AccessibleModal({
   if (!isOpen) return null;
 
   return (
-    <div
-      className="modal-backdrop"
-      role="presentation"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+    <GlassSurfaceProvider surface="hybrid">
       <div
-        className="modal-surface"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        style={{ maxWidth }}
+        className="modal-backdrop"
+        role="presentation"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
       >
-        <div className="modal-header">
-          <h2 id={titleId} className="modal-title">
-            {title}
-          </h2>
-          <button
-            ref={closeBtnRef}
-            type="button"
-            className="icon-close-btn"
-            aria-label={`Close ${title}`}
-            onClick={onClose}
-          >
-            <X size={16} strokeWidth={1.5} />
-          </button>
+        <div
+          className="modal-surface glass-sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          style={{ maxWidth }}
+        >
+          <div className="modal-header">
+            <h2 id={titleId} className="modal-title">
+              {title}
+            </h2>
+            <GlassButton
+              ref={closeBtnRef}
+              size="sm"
+              material="tinted"
+              surface="hybrid"
+              className="aspect-square !px-0 border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+              aria-label={`Close ${title}`}
+              onClick={onClose}
+            >
+              <X size={14} strokeWidth={1.75} />
+            </GlassButton>
+          </div>
+          <div className="modal-body glass-scroll">{children}</div>
         </div>
-        <div className="modal-body">{children}</div>
       </div>
-    </div>
+    </GlassSurfaceProvider>
   );
 }
 
@@ -107,39 +113,43 @@ export function StudioDrawer({
   if (!isOpen) return null;
 
   return (
-    <div
-      className="drawer-backdrop"
-      role="presentation"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <aside
-        className="archival-drawer"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
+    <GlassSurfaceProvider surface="hybrid">
+      <div
+        className="drawer-backdrop"
+        role="presentation"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
       >
-        <div className="drawer-header">
-          <div className="drawer-header-copy">
-            <h2 id={titleId} className="drawer-title">
-              {title}
-            </h2>
-            {subtitle && <p className="drawer-subtitle">{subtitle}</p>}
+        <aside
+          className="archival-drawer glass-sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+        >
+          <div className="drawer-header">
+            <div className="drawer-header-copy">
+              <h2 id={titleId} className="drawer-title">
+                {title}
+              </h2>
+              {subtitle && <p className="drawer-subtitle">{subtitle}</p>}
+            </div>
+            <GlassButton
+              ref={closeBtnRef}
+              size="sm"
+              material="tinted"
+              surface="hybrid"
+              className="aspect-square !px-0 border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+              aria-label={`Close ${title}`}
+              onClick={onClose}
+            >
+              <X size={14} strokeWidth={1.75} />
+            </GlassButton>
           </div>
-          <button
-            ref={closeBtnRef}
-            type="button"
-            className="icon-close-btn"
-            aria-label={`Close ${title}`}
-            onClick={onClose}
-          >
-            <X size={16} strokeWidth={1.5} />
-          </button>
-        </div>
-        <div className="drawer-body">{children}</div>
-      </aside>
-    </div>
+          <div className="drawer-body glass-scroll">{children}</div>
+        </aside>
+      </div>
+    </GlassSurfaceProvider>
   );
 }
 
@@ -164,10 +174,16 @@ export function StatusNotice({
         <p>{message}</p>
       </div>
       {onRetry && (
-        <button type="button" className="btn-hairline btn-sm" onClick={onRetry}>
+        <GlassButton
+          size="sm"
+          material="tinted"
+          surface="hybrid"
+          className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+          onClick={onRetry}
+        >
           <RefreshCw size={13} strokeWidth={1.5} />
           <span>Retry</span>
-        </button>
+        </GlassButton>
       )}
     </div>
   );

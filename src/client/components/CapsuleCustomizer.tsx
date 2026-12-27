@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { RangeSlider } from "@/components/liquid-glass/controls/RangeSlider";
 import {
   CUSTOMIZATION_LABELS,
   LIGHTING_OPTIONS,
@@ -23,10 +24,17 @@ export function CapsuleCustomizer({
   onChange: (next: CapsuleCustomization) => void;
 }) {
   const [activeTab, setActiveTab] = useState<EditorTab>("material");
+  const activeIdx = TABS.findIndex((t) => t.id === activeTab);
 
   return (
     <div className="customizer-panel">
-      <div className="customizer-tabs" role="tablist" aria-label="Hardware customization">
+      <div
+        className="customizer-stepper"
+        role="tablist"
+        aria-label="Hardware customization"
+        style={{ ["--active-subtab" as string]: activeIdx }}
+      >
+        <span className="customizer-stepper-pill" aria-hidden="true" />
         {TABS.map((tab) => {
           const active = activeTab === tab.id;
           return (
@@ -38,6 +46,7 @@ export function CapsuleCustomizer({
               className={`customizer-tab ${active ? "is-active" : ""}`}
               onClick={() => setActiveTab(tab.id)}
             >
+              {active && <span className="drawer-stepper-dot" aria-hidden="true" />}
               <span>{tab.label}</span>
             </button>
           );
@@ -54,6 +63,7 @@ export function CapsuleCustomizer({
                 className={`option-card ${value.material === mat ? "is-selected" : ""}`}
                 onClick={() => onChange({ ...value, material: mat })}
               >
+                <span className="active-card-dot" aria-hidden="true" />
                 <span className={`swatch swatch--${mat}`} aria-hidden="true" />
                 <strong>{CUSTOMIZATION_LABELS.material[mat]}</strong>
               </button>
@@ -71,29 +81,42 @@ export function CapsuleCustomizer({
                   className={`option-card ${value.lighting === light ? "is-selected" : ""}`}
                   onClick={() => onChange({ ...value, lighting: light })}
                 >
+                  <span className="active-card-dot" aria-hidden="true" />
                   <strong>{CUSTOMIZATION_LABELS.lighting[light]}</strong>
                 </button>
               ))}
             </div>
-            <label className="archival-field">
-              <span>Studio Exposure ({value.environment.lightIntensity.toFixed(2)})</span>
-              <input
-                type="range"
-                min={0.5}
-                max={1.6}
-                step={0.05}
-                value={value.environment.lightIntensity}
-                onChange={(e) =>
-                  onChange({
-                    ...value,
-                    environment: {
-                      ...value.environment,
-                      lightIntensity: Number(e.target.value),
-                    },
-                  })
-                }
-              />
-            </label>
+            <div className="archival-field">
+              <div className="label-split">
+                <span>Studio Exposure</span>
+                <span className="mono-num">
+                  {value.environment.lightIntensity.toFixed(2)}
+                </span>
+              </div>
+              <div className="px-1 pt-1">
+                <RangeSlider
+                  size="sm"
+                  min={0.5}
+                  max={1.6}
+                  step={0.05}
+                  label=""
+                  showValue={false}
+                  restFrost={0}
+                  theme="dark"
+                  color="#D95D39"
+                  value={value.environment.lightIntensity}
+                  onChange={(nextVal) =>
+                    onChange({
+                      ...value,
+                      environment: {
+                        ...value.environment,
+                        lightIntensity: nextVal,
+                      },
+                    })
+                  }
+                />
+              </div>
+            </div>
           </div>
         )}
 
@@ -106,6 +129,7 @@ export function CapsuleCustomizer({
                 className={`option-card ${value.memoryPresentation === mode ? "is-selected" : ""}`}
                 onClick={() => onChange({ ...value, memoryPresentation: mode })}
               >
+                <span className="active-card-dot" aria-hidden="true" />
                 <strong>{CUSTOMIZATION_LABELS.memoryPresentation[mode]}</strong>
                 <span>Unlocked gallery layout</span>
               </button>

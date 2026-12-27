@@ -9,6 +9,8 @@ import {
   Loader2,
   Trash2,
 } from "lucide-react";
+import { GlassActionButton } from "@/components/liquid-glass/glass-action-button";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassSlideToConfirm } from "@/components/liquid-glass/glass-slide-to-confirm";
 import { GlassSurfaceProvider } from "@/components/liquid-glass/glass-surface";
 import { CANONICAL_URL, LIMITS, RELEASE_DISPLAY_LABEL } from "../../shared/constants";
@@ -22,8 +24,10 @@ import {
   submitWish,
 } from "../lib/api";
 import { downloadInvitationCard, downloadRecoveryCard } from "../lib/cards";
-import { rememberCreatedCapsule } from "../lib/recentCapsules";
 import { getPreviewChamberContent } from "../lib/chamberContent";
+import { triggerMicroHaptic } from "../lib/deviceProfile";
+import { PRIMARY_VERMILION_GLASS, SECONDARY_SMOKED_GLASS } from "../lib/glassProps";
+import { rememberCreatedCapsule } from "../lib/recentCapsules";
 import { useThreeStage } from "../three/ThreeStageProvider";
 import { CapsuleCustomizer } from "./CapsuleCustomizer";
 import { InviteQrCard } from "./InviteQrCard";
@@ -37,11 +41,30 @@ interface StagedCreatePhoto {
 }
 
 const STEPS = [
-  { code: "00", label: "Recipient" },
-  { code: "01", label: "Memory Slide" },
-  { code: "02", label: "Sealed Note" },
-  { code: "03", label: "Wish Core" },
+  { code: "00", label: "Setup" },
+  { code: "01", label: "Photos" },
+  { code: "02", label: "Note" },
+  { code: "03", label: "Wish" },
   { code: "04", label: "Seal" },
+] as const;
+
+const FINISH_PILLS = [
+  { key: "charcoal", label: "Graphite", swatch: "#1F2229" },
+  { key: "silver", label: "Titanium", swatch: "#C7C4BC" },
+  { key: "gold", label: "Brass", swatch: "#C6A46C" },
+  { key: "pine", label: "Deep Pine", swatch: "#2B463C" },
+] as const;
+
+const ENVELOPE_PILLS = [
+  { key: "obsidian-folio", label: "Obsidian", swatch: "#1A1D24" },
+  { key: "ivory-wax", label: "Bone Paper", swatch: "#EAE6DC" },
+  { key: "gold-seal", label: "Brass Seal", swatch: "#C6A46C" },
+] as const;
+
+const WISH_TONE_PILLS = [
+  { key: "champagne-gold", label: "Amber Core", swatch: "#E5AF67" },
+  { key: "warm-ivory", label: "Bone Paper", swatch: "#EAE6DC" },
+  { key: "pale-silver", label: "Titanium Mist", swatch: "#C7C4BC" },
 ] as const;
 
 export function CreateCapsuleDrawer({
@@ -78,8 +101,8 @@ export function CreateCapsuleDrawer({
   const [customization, setCustomization] = useState<CapsuleCustomization>(DEFAULT_CUSTOMIZATION);
   const [showAdvancedFinish, setShowAdvancedFinish] = useState(false);
 
-  // Live-bound Chamber 01, 02, 03 staged keepsakes
   const [stagedPhotos, setStagedPhotos] = useState<StagedCreatePhoto[]>([]);
+  const [isDragging, setIsDragging] = useState(false);
   const [noteMessage, setNoteMessage] = useState("");
   const [envelopeStyle, setEnvelopeStyle] = useState<EnvelopeStyle>("obsidian-folio");
   const [wishText, setWishText] = useState("");
@@ -96,7 +119,6 @@ export function CreateCapsuleDrawer({
     }
   }, [isOpen, initialStep]);
 
-  // Keep 3D capsule shifted left and customized in real time while drawer is open
   useEffect(() => {
     setDrawerOpen(isOpen);
     if (!isOpen) {
@@ -118,7 +140,6 @@ export function CreateCapsuleDrawer({
     setCapsuleCustomization(customization, false, false);
   }, [isOpen, customization, setCapsuleCustomization, setDrawerOpen, setLiveBindings, setStageContent]);
 
-  // Sync Chamber focus & live textures during Steps 1, 2, 3
   useEffect(() => {
     if (!isOpen || created) return;
     if (step === 1) {
@@ -248,8 +269,12 @@ export function CreateCapsuleDrawer({
 
   const handleNext = () => {
     setError(null);
-    if (step === 0 && !validateStep0()) return;
+    if (step === 0 && !validateStep0()) {
+      return Promise.reject(new Error("Missing creator or recipient details."));
+    }
+    triggerMicroHaptic(6);
     setStep((s) => Math.min(STEPS.length - 1, s + 1));
+    return Promise.resolve();
   };
 
   const handleSealCapsule = async () => {
@@ -260,6 +285,7 @@ export function CreateCapsuleDrawer({
     }
 
     setSubmitting(true);
+    triggerMicroHaptic(12);
     triggerSealSequence();
 
     try {
@@ -356,10 +382,16 @@ export function CreateCapsuleDrawer({
     onClose();
   };
 
+  const isSkippingStep =
+    step >= 1 &&
+    ((step === 1 && stagedPhotos.length === 0) ||
+      (step === 2 && !noteMessage.trim()) ||
+      (step === 3 && !wishText.trim()));
+
   return (
     <StudioDrawer
       isOpen={isOpen}
-      title={created ? `${created.capsule.recipientName} — Sealed` : "Seal a 2027 Capsule"}
+      title={created ? `${created.capsule.recipientName} — Capsule Sealed` : "Seal a 2027 Capsule"}
       subtitle={
         created
           ? `Unlocks ${RELEASE_DISPLAY_LABEL}`
@@ -368,445 +400,503 @@ export function CreateCapsuleDrawer({
       onClose={handleClose}
     >
       {created ? (
-        <div className="archival-stack">
-          <div className="archival-banner-ok">
-            <Check size={16} strokeWidth={1.6} />
-            <span>Capsule locked until midnight IST on January 1, 2027.</span>
-          </div>
+        <GlassSurfaceProvider surface="hybrid">
+          <div className="archival-stack">
+            <div className="archival-banner-ok">
+              <Check size={16} strokeWidth={1.6} />
+              <span>Capsule locked until midnight IST on January 1, 2027.</span>
+            </div>
 
-          <article className="archival-card">
-            <div className="credential-head">
-              <span className="archival-kicker">PUBLIC INVITATION LINK</span>
-              <span className="badge-archival">ACCOUNT-FREE</span>
-            </div>
-            <p className="credential-value">{`${window.location.origin}/c/${created.shareToken}`}</p>
-            <div className="credential-actions">
-              <button
-                type="button"
-                className="btn-hairline btn-sm"
-                onClick={() =>
-                  copyText(`${window.location.origin}/c/${created.shareToken}`, "invite")
-                }
-              >
-                <Copy size={13} strokeWidth={1.5} />
-                <span>{copiedKey === "invite" ? "Copied" : "Copy Link"}</span>
-              </button>
-              <button
-                type="button"
-                className="btn-hairline btn-sm"
-                onClick={() =>
-                  downloadInvitationCard({
-                    recipientName: created.capsule.recipientName,
-                    creatorName: created.capsule.creatorName,
-                    greetingMessage: created.capsule.greetingMessage,
-                    invitationUrl: `${CANONICAL_URL}/c/${created.shareToken}`,
-                  })
-                }
-              >
-                <Download size={13} strokeWidth={1.5} />
-                <span>Invitation PNG</span>
-              </button>
-              <Link
-                to={`/c/${created.shareToken}`}
-                className="btn-bone btn-sm"
-                onClick={handleClose}
-              >
-                Open Invite →
-              </Link>
-            </div>
-            <InviteQrCard
-              invitationUrl={`${CANONICAL_URL}/c/${created.shareToken}`}
-              recipientName={created.capsule.recipientName}
-            />
-          </article>
+            <article className="archival-card">
+              <div className="credential-head">
+                <span className="archival-kicker">PUBLIC INVITATION LINK</span>
+                <span className="badge-archival">ACCOUNT-FREE</span>
+              </div>
+              <p className="credential-value">{`${window.location.origin}/c/${created.shareToken}`}</p>
+              <div className="credential-actions">
+                <GlassButton
+                  size="sm"
+                  material="tinted"
+                  className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                  onClick={() =>
+                    copyText(`${window.location.origin}/c/${created.shareToken}`, "invite")
+                  }
+                >
+                  <Copy size={13} strokeWidth={1.5} />
+                  <span>{copiedKey === "invite" ? "Copied" : "Copy Link"}</span>
+                </GlassButton>
+                <GlassButton
+                  size="sm"
+                  material="tinted"
+                  className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                  onClick={() =>
+                    downloadInvitationCard({
+                      recipientName: created.capsule.recipientName,
+                      creatorName: created.capsule.creatorName,
+                      greetingMessage: created.capsule.greetingMessage,
+                      invitationUrl: `${CANONICAL_URL}/c/${created.shareToken}`,
+                    })
+                  }
+                >
+                  <Download size={13} strokeWidth={1.5} />
+                  <span>Invitation PNG</span>
+                </GlassButton>
+                <GlassButton
+                  asChild
+                  size="sm"
+                  {...PRIMARY_VERMILION_GLASS}
+                >
+                  <Link to={`/c/${created.shareToken}`} onClick={handleClose}>
+                    Open Invite →
+                  </Link>
+                </GlassButton>
+              </div>
+              <InviteQrCard
+                invitationUrl={`${CANONICAL_URL}/c/${created.shareToken}`}
+                recipientName={created.capsule.recipientName}
+              />
+            </article>
 
-          <article className="archival-card archival-card--accent">
-            <div className="credential-head">
-              <span className="archival-kicker">PRIVATE OWNER RECOVERY KEY</span>
-              <span className="badge-vermilion">SHOWN ONCE</span>
-            </div>
-            <p className="recovery-code-display">{created.ownerRecoveryCode}</p>
-            <p className="stone-copy">
-              Never shared inside invitation links. Save or download this card offline.
-            </p>
-            <div className="credential-actions">
-              <button
-                type="button"
-                className="btn-hairline btn-sm"
-                onClick={() => copyText(created.ownerRecoveryCode, "recovery")}
-              >
-                <Copy size={13} strokeWidth={1.5} />
-                <span>{copiedKey === "recovery" ? "Copied" : "Copy Key"}</span>
-              </button>
-              <button
-                type="button"
-                className="btn-hairline btn-sm"
-                onClick={() =>
-                  downloadRecoveryCard({
-                    capsuleId: created.capsule.id,
-                    recipientName: created.capsule.recipientName,
-                    recoveryCode: created.ownerRecoveryCode,
-                    invitationUrl: `${CANONICAL_URL}/c/${created.shareToken}`,
-                  })
-                }
-              >
-                <Download size={13} strokeWidth={1.5} />
-                <span>Recovery PNG</span>
-              </button>
-              <button
-                type="button"
-                className="btn-bone btn-sm"
-                onClick={() => {
-                  const code = created.ownerRecoveryCode;
-                  handleClose();
-                  onOpenOwnerConsole(code);
-                }}
-              >
-                <KeyRound size={13} strokeWidth={1.5} />
-                <span>Manage Capsule</span>
-              </button>
-            </div>
-          </article>
-        </div>
-      ) : (
-        <div className="archival-stack">
-          <ol className="drawer-step-rail" aria-label="Creation steps">
-            {STEPS.map((item, idx) => (
-              <li key={item.code}>
-                <button
-                  type="button"
-                  className={`drawer-step-btn ${idx === step ? "is-current" : ""} ${idx < step ? "is-done" : ""}`}
+            <article className="archival-card archival-card--accent">
+              <div className="credential-head">
+                <span className="archival-kicker">PRIVATE OWNER RECOVERY KEY</span>
+                <span className="badge-vermilion">SHOWN ONCE</span>
+              </div>
+              <p className="recovery-code-display">{created.ownerRecoveryCode}</p>
+              <p className="stone-copy">
+                Never shared inside invitation links. Save or download this card offline.
+              </p>
+              <div className="credential-actions">
+                <GlassButton
+                  size="sm"
+                  material="tinted"
+                  className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                  onClick={() => copyText(created.ownerRecoveryCode, "recovery")}
+                >
+                  <Copy size={13} strokeWidth={1.5} />
+                  <span>{copiedKey === "recovery" ? "Copied" : "Copy Key"}</span>
+                </GlassButton>
+                <GlassButton
+                  size="sm"
+                  material="tinted"
+                  className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                  onClick={() =>
+                    downloadRecoveryCard({
+                      capsuleId: created.capsule.id,
+                      recipientName: created.capsule.recipientName,
+                      recoveryCode: created.ownerRecoveryCode,
+                      invitationUrl: `${CANONICAL_URL}/c/${created.shareToken}`,
+                    })
+                  }
+                >
+                  <Download size={13} strokeWidth={1.5} />
+                  <span>Recovery PNG</span>
+                </GlassButton>
+                <GlassButton
+                  size="sm"
+                  {...PRIMARY_VERMILION_GLASS}
                   onClick={() => {
-                    if (idx === 0 || validateStep0()) {
-                      setError(null);
-                      setStep(idx);
-                    }
+                    const code = created.ownerRecoveryCode;
+                    handleClose();
+                    onOpenOwnerConsole(code);
                   }}
                 >
-                  <span className="mono-num">{item.code}</span>
-                  <span>{item.label}</span>
-                </button>
-              </li>
-            ))}
-          </ol>
-
-          {step === 0 && (
-            <div className="archival-stack">
-              <div className="choice-grid-2">
-                <button
-                  type="button"
-                  className={`choice-tile ${capsuleType === "gift" ? "is-selected" : ""}`}
-                  onClick={() => setCapsuleType("gift")}
-                >
-                  <span className="archival-kicker">GIFT EDITION</span>
-                  <strong>For Someone Else</strong>
-                  <span>Invite friends to contribute secretly for Jan 1, 2027.</span>
-                </button>
-                <button
-                  type="button"
-                  className={`choice-tile ${capsuleType === "self" ? "is-selected" : ""}`}
-                  onClick={() => setCapsuleType("self")}
-                >
-                  <span className="archival-kicker">PERSONAL EDITION</span>
-                  <strong>For Myself</strong>
-                  <span>Gather 2026 photographs, notes, and wishes to revisit.</span>
-                </button>
+                  <KeyRound size={13} strokeWidth={1.5} />
+                  <span>Manage Capsule</span>
+                </GlassButton>
               </div>
+            </article>
+          </div>
+        </GlassSurfaceProvider>
+      ) : (
+        <GlassSurfaceProvider surface="hybrid">
+          <div className="archival-stack">
+            {/* Single-row sleek pill-shaped segmented glass stepper */}
+            <nav
+              className="drawer-stepper"
+              aria-label="Creation steps"
+              style={{ ["--active-step" as string]: step }}
+            >
+              <span className="drawer-stepper-pill" aria-hidden="true" />
+              {STEPS.map((item, idx) => {
+                const isCurrent = idx === step;
+                const isDone = idx < step;
+                return (
+                  <button
+                    key={item.code}
+                    type="button"
+                    aria-current={isCurrent ? "step" : undefined}
+                    className={`drawer-stepper-item ${isCurrent ? "is-current" : ""} ${isDone ? "is-done" : ""}`}
+                    onClick={() => {
+                      if (idx === 0 || validateStep0()) {
+                        setError(null);
+                        triggerMicroHaptic(6);
+                        setStep(idx);
+                      }
+                    }}
+                  >
+                    {isCurrent && <span className="drawer-stepper-dot" aria-hidden="true" />}
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
 
-              <label className="archival-field">
-                <span>Your Name</span>
-                <input
-                  type="text"
-                  maxLength={LIMITS.MAX_NAME_CHARS}
-                  value={creatorName}
-                  onChange={(e) => setCreatorName(e.target.value)}
-                  placeholder="Your display name"
-                />
-              </label>
+            {step === 0 && (
+              <div className="archival-stack">
+                <div className="choice-grid-2">
+                  <button
+                    type="button"
+                    className={`choice-tile ${capsuleType === "gift" ? "is-selected" : ""}`}
+                    onClick={() => setCapsuleType("gift")}
+                  >
+                    <span className="active-card-dot" aria-hidden="true" />
+                    <span className="archival-kicker">GIFT EDITION</span>
+                    <strong>For Someone Else</strong>
+                    <span>Invite friends to contribute secretly for Jan 1, 2027.</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`choice-tile ${capsuleType === "self" ? "is-selected" : ""}`}
+                    onClick={() => setCapsuleType("self")}
+                  >
+                    <span className="active-card-dot" aria-hidden="true" />
+                    <span className="archival-kicker">PERSONAL EDITION</span>
+                    <strong>For Myself</strong>
+                    <span>Gather 2026 photographs, notes, and wishes to revisit.</span>
+                  </button>
+                </div>
 
-              {capsuleType === "gift" && (
                 <label className="archival-field">
-                  <span>Recipient Name</span>
+                  <span>Your Name</span>
                   <input
                     type="text"
+                    className="glass-input"
                     maxLength={LIMITS.MAX_NAME_CHARS}
-                    value={recipientName}
-                    onChange={(e) => setRecipientName(e.target.value)}
-                    placeholder="Who opens this capsule?"
+                    value={creatorName}
+                    onChange={(e) => setCreatorName(e.target.value)}
+                    placeholder="Your display name"
                   />
                 </label>
-              )}
 
-              <label className="archival-field">
-                <div className="label-split">
-                  <span>Opening Greeting</span>
-                  <span className="mono-num">
-                    {greetingMessage.length}/{LIMITS.MAX_GREETING_CHARS}
-                  </span>
-                </div>
-                <textarea
-                  rows={3}
-                  maxLength={LIMITS.MAX_GREETING_CHARS}
-                  value={greetingMessage}
-                  onChange={(e) => setGreetingMessage(e.target.value)}
-                />
-              </label>
+                {capsuleType === "gift" && (
+                  <label className="archival-field">
+                    <span>Recipient Name</span>
+                    <input
+                      type="text"
+                      className="glass-input"
+                      maxLength={LIMITS.MAX_NAME_CHARS}
+                      value={recipientName}
+                      onChange={(e) => setRecipientName(e.target.value)}
+                      placeholder="Who opens this capsule?"
+                    />
+                  </label>
+                )}
 
-              <div className="archival-divider-row">
-                <span className="archival-kicker">HARDWARE FINISH</span>
-                <button
-                  type="button"
-                  className="hud-link"
-                  onClick={() => setShowAdvancedFinish((v) => !v)}
-                >
-                  {showAdvancedFinish ? "Hide Finish Options" : "Customize Finish"}
-                </button>
-              </div>
-
-              {showAdvancedFinish ? (
-                <CapsuleCustomizer value={customization} onChange={setCustomization} />
-              ) : (
-                <div className="segmented-row">
-                  {(
-                    [
-                      ["charcoal", "Graphite"],
-                      ["silver", "Titanium"],
-                      ["gold", "Brass"],
-                      ["pine", "Deep Pine"],
-                    ] as const
-                  ).map(([mat, label]) => (
-                    <button
-                      key={mat}
-                      type="button"
-                      className={`segmented-btn ${customization.material === mat ? "is-selected" : ""}`}
-                      onClick={() => setCustomization((prev) => ({ ...prev, material: mat }))}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {step === 1 && (
-            <div className="archival-stack">
-              <div className="chamber-step-head">
-                <span className="archival-kicker">CHAMBER 01 · MEMORY SLIDE</span>
-                <p className="stone-copy">
-                  Upload 1–2 photographs from 2026 to mount them live inside the upper optical
-                  chamber, or skip to let friends add photos later.
-                </p>
-              </div>
-
-              {stagedPhotos.length < LIMITS.MAX_MEMORY_PHOTOS && (
-                <div className="archival-dropzone">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    multiple
-                    className="sr-only"
-                    onChange={(e) => {
-                      addPhotos(e.target.files);
-                      e.target.value = "";
-                    }}
+                <label className="archival-field">
+                  <div className="label-split">
+                    <span>Opening Greeting</span>
+                    <span className="mono-num">
+                      {greetingMessage.length}/{LIMITS.MAX_GREETING_CHARS}
+                    </span>
+                  </div>
+                  <textarea
+                    rows={3}
+                    className="glass-input"
+                    maxLength={LIMITS.MAX_GREETING_CHARS}
+                    value={greetingMessage}
+                    onChange={(e) => setGreetingMessage(e.target.value)}
                   />
-                  <ImagePlus size={20} strokeWidth={1.5} />
-                  <span className="stone-copy">
-                    Select up to {LIMITS.MAX_MEMORY_PHOTOS - stagedPhotos.length} photo(s) · JPEG,
-                    PNG, WebP
-                  </span>
+                </label>
+
+                <div className="archival-divider-row">
+                  <span className="archival-kicker">HARDWARE FINISH</span>
                   <button
                     type="button"
-                    className="btn-hairline btn-sm"
-                    onClick={() => fileInputRef.current?.click()}
+                    className="hud-link"
+                    onClick={() => setShowAdvancedFinish((v) => !v)}
                   >
-                    Mount 2026 Photos
+                    {showAdvancedFinish ? "Hide Finish Options" : "Customize Finish"}
                   </button>
                 </div>
-              )}
 
-              {stagedPhotos.length > 0 && (
-                <div className="staged-photos-grid">
-                  {stagedPhotos.map((item, idx) => (
-                    <div key={item.id} className="staged-photo-card">
-                      <div className="staged-photo-frame">
-                        <img src={item.previewUrl} alt={`Mounted print ${idx + 1}`} />
+                {showAdvancedFinish ? (
+                  <CapsuleCustomizer value={customization} onChange={setCustomization} />
+                ) : (
+                  <div className="glass-pill-row" role="radiogroup" aria-label="Hardware finish">
+                    {FINISH_PILLS.map((item) => {
+                      const active = customization.material === item.key;
+                      return (
                         <button
+                          key={item.key}
                           type="button"
-                          className="icon-pill-btn"
-                          aria-label={`Remove photo ${idx + 1}`}
-                          onClick={() => removePhoto(item.id)}
+                          role="radio"
+                          aria-checked={active}
+                          className={`glass-finish-pill ${active ? "is-selected" : ""}`}
+                          onClick={() =>
+                            setCustomization((prev) => ({ ...prev, material: item.key }))
+                          }
                         >
-                          <Trash2 size={13} strokeWidth={1.5} />
+                          <span
+                            className="glass-swatch-dot"
+                            style={{ backgroundColor: item.swatch }}
+                            aria-hidden="true"
+                          />
+                          <span>{item.label}</span>
                         </button>
-                      </div>
-                      <input
-                        type="text"
-                        maxLength={LIMITS.MAX_CAPTION_CHARS}
-                        value={item.caption}
-                        onChange={(e) =>
-                          setStagedPhotos((prev) =>
-                            prev.map((p) =>
-                              p.id === item.id ? { ...p, caption: e.target.value } : p,
-                            ),
-                          )
-                        }
-                        placeholder={`Caption for print 0${idx + 1}`}
-                      />
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {step === 1 && (
+              <div className="archival-stack">
+                <div className="chamber-step-head">
+                  <span className="archival-kicker">CHAMBER 01 · MEMORY SLIDE</span>
+                  <p className="stone-copy">
+                    Upload 1–2 photographs from 2026 to mount them live inside the upper optical
+                    chamber, or skip to let friends add photos later.
+                  </p>
+                </div>
+
+                {stagedPhotos.length < LIMITS.MAX_MEMORY_PHOTOS && (
+                  <div
+                    className={`archival-dropzone ${isDragging ? "is-dragging" : ""}`}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setIsDragging(true);
+                    }}
+                    onDragLeave={() => setIsDragging(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setIsDragging(false);
+                      addPhotos(e.dataTransfer.files);
+                    }}
+                  >
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      multiple
+                      className="sr-only"
+                      onChange={(e) => {
+                        addPhotos(e.target.files);
+                        e.target.value = "";
+                      }}
+                    />
+                    <div className="dropzone-icon-ring">
+                      <ImagePlus size={18} strokeWidth={1.5} />
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+                    <span className="stone-copy">
+                      Select up to {LIMITS.MAX_MEMORY_PHOTOS - stagedPhotos.length} photo(s) · JPEG,
+                      PNG, WebP
+                    </span>
+                    <GlassButton
+                      size="sm"
+                      material="tinted"
+                      className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      Mount 2026 Photos
+                    </GlassButton>
+                  </div>
+                )}
 
-          {step === 2 && (
-            <div className="archival-stack">
-              <div className="chamber-step-head">
-                <span className="archival-kicker">CHAMBER 02 · SEALED NOTE</span>
-                <p className="stone-copy">
-                  Write a private note (emoji supported) to seal under the vermilion wax stamp in
-                  Chamber 02, or skip for later.
-                </p>
+                {stagedPhotos.length > 0 && (
+                  <div className="staged-photos-grid">
+                    {stagedPhotos.map((item, idx) => (
+                      <div key={item.id} className="staged-photo-card">
+                        <div className="staged-photo-frame">
+                          <img src={item.previewUrl} alt={`Mounted print ${idx + 1}`} />
+                          <div className="staged-photo-actions">
+                            <GlassButton
+                              size="sm"
+                              material="tinted"
+                              className="aspect-square !px-0 border border-white/[0.18] bg-[#0B0D12]/82 text-[#F1EFEA]"
+                              aria-label={`Remove photo ${idx + 1}`}
+                              onClick={() => removePhoto(item.id)}
+                            >
+                              <Trash2 size={13} strokeWidth={1.5} />
+                            </GlassButton>
+                          </div>
+                        </div>
+                        <input
+                          type="text"
+                          className="glass-input"
+                          maxLength={LIMITS.MAX_CAPTION_CHARS}
+                          value={item.caption}
+                          onChange={(e) =>
+                            setStagedPhotos((prev) =>
+                              prev.map((p) =>
+                                p.id === item.id ? { ...p, caption: e.target.value } : p,
+                              ),
+                            )
+                          }
+                          placeholder={`Caption for print 0${idx + 1}`}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
+            )}
 
-              <div className="segmented-row">
-                {(
-                  [
-                    ["obsidian-folio", "Obsidian"],
-                    ["ivory-wax", "Bone Paper"],
-                    ["gold-seal", "Brass Seal"],
-                  ] as const
-                ).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className={`segmented-btn ${envelopeStyle === key ? "is-selected" : ""}`}
-                    onClick={() => setEnvelopeStyle(key)}
-                  >
-                    {label}
-                  </button>
-                ))}
+            {step === 2 && (
+              <div className="archival-stack">
+                <div className="chamber-step-head">
+                  <span className="archival-kicker">CHAMBER 02 · SEALED NOTE</span>
+                  <p className="stone-copy">
+                    Write a private note (emoji supported) to seal under the vermilion wax stamp in
+                    Chamber 02, or skip for later.
+                  </p>
+                </div>
+
+                <div className="glass-pill-row" role="radiogroup" aria-label="Envelope style">
+                  {ENVELOPE_PILLS.map((item) => {
+                    const active = envelopeStyle === item.key;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        className={`glass-finish-pill ${active ? "is-selected" : ""}`}
+                        onClick={() => setEnvelopeStyle(item.key)}
+                      >
+                        <span
+                          className="glass-swatch-dot"
+                          style={{ backgroundColor: item.swatch }}
+                          aria-hidden="true"
+                        />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <label className="archival-field">
+                  <div className="label-split">
+                    <span>Private Letter (Optional)</span>
+                    <span className="mono-num">
+                      {noteMessage.length}/{LIMITS.MAX_MYSTERY_CHARS}
+                    </span>
+                  </div>
+                  <textarea
+                    rows={5}
+                    className="glass-input"
+                    maxLength={LIMITS.MAX_MYSTERY_CHARS}
+                    value={noteMessage}
+                    onChange={(e) => setNoteMessage(e.target.value)}
+                    placeholder="Write something honest to unseal at midnight..."
+                  />
+                </label>
               </div>
+            )}
 
-              <label className="archival-field">
-                <div className="label-split">
-                  <span>Private Letter (Optional)</span>
-                  <span className="mono-num">
-                    {noteMessage.length}/{LIMITS.MAX_MYSTERY_CHARS}
-                  </span>
+            {step === 3 && (
+              <div className="archival-stack">
+                <div className="chamber-step-head">
+                  <span className="archival-kicker">CHAMBER 03 · WISH CORE</span>
+                  <p className="stone-copy">
+                    Inscribe one wish for 2027 to illuminate the frosted quartz wish core, or skip to
+                    let friends add theirs.
+                  </p>
                 </div>
-                <textarea
-                  rows={5}
-                  maxLength={LIMITS.MAX_MYSTERY_CHARS}
-                  value={noteMessage}
-                  onChange={(e) => setNoteMessage(e.target.value)}
-                  placeholder="Write something honest to unseal at midnight..."
-                />
-              </label>
-            </div>
-          )}
 
-          {step === 3 && (
-            <div className="archival-stack">
-              <div className="chamber-step-head">
-                <span className="archival-kicker">CHAMBER 03 · WISH CORE</span>
-                <p className="stone-copy">
-                  Inscribe one wish for 2027 to illuminate the frosted quartz wish core, or skip to
-                  let friends add theirs.
-                </p>
+                <div className="glass-pill-row" role="radiogroup" aria-label="Wish core tone">
+                  {WISH_TONE_PILLS.map((item) => {
+                    const active = starTone === item.key;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        className={`glass-finish-pill ${active ? "is-selected" : ""}`}
+                        onClick={() => setStarTone(item.key)}
+                      >
+                        <span
+                          className="glass-swatch-dot"
+                          style={{ backgroundColor: item.swatch }}
+                          aria-hidden="true"
+                        />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <label className="archival-field">
+                  <div className="label-split">
+                    <span>2027 Wish (Optional)</span>
+                    <span className="mono-num">
+                      {wishText.length}/{LIMITS.MAX_WISH_CHARS}
+                    </span>
+                  </div>
+                  <textarea
+                    rows={4}
+                    className="glass-input"
+                    maxLength={LIMITS.MAX_WISH_CHARS}
+                    value={wishText}
+                    onChange={(e) => setWishText(e.target.value)}
+                    placeholder="One wish for the year ahead..."
+                  />
+                </label>
               </div>
+            )}
 
-              <div className="segmented-row">
-                {(
-                  [
-                    ["champagne-gold", "Amber Core"],
-                    ["warm-ivory", "Bone Paper"],
-                    ["pale-silver", "Titanium Mist"],
-                  ] as const
-                ).map(([tone, label]) => (
-                  <button
-                    key={tone}
-                    type="button"
-                    className={`segmented-btn ${starTone === tone ? "is-selected" : ""}`}
-                    onClick={() => setStarTone(tone)}
-                  >
-                    {label}
-                  </button>
-                ))}
+            {step === 4 && (
+              <div className="archival-stack">
+                <span className="archival-kicker">FINAL ARCHIVAL SPECIFICATION</span>
+                <div className="review-summary-box">
+                  <div className="review-row">
+                    <span>Recipient</span>
+                    <strong>{effectiveRecipient}</strong>
+                  </div>
+                  <div className="review-row">
+                    <span>Creator</span>
+                    <strong>{creatorName.trim()}</strong>
+                  </div>
+                  <div className="review-row">
+                    <span>Chamber 01 · Photos</span>
+                    <strong className="mono-num">{stagedPhotos.length} staged</strong>
+                  </div>
+                  <div className="review-row">
+                    <span>Chamber 02 · Note</span>
+                    <strong className="mono-num">
+                      {noteMessage.trim() ? "Wax-sealed" : "Open for friends"}
+                    </strong>
+                  </div>
+                  <div className="review-row">
+                    <span>Chamber 03 · Wish</span>
+                    <strong className="mono-num">
+                      {wishText.trim() ? "Inscribed" : "Open for friends"}
+                    </strong>
+                  </div>
+                  <div className="review-row">
+                    <span>Release Timestamp</span>
+                    <strong className="mono-num">JAN 01 2027 · 00:00 IST</strong>
+                  </div>
+                </div>
+
+                {submitting && (
+                  <div className="loading-inline" role="status">
+                    <Loader2 size={15} className="spin-icon" />
+                    <span>Locking chambers and minting recovery key...</span>
+                  </div>
+                )}
               </div>
+            )}
 
-              <label className="archival-field">
-                <div className="label-split">
-                  <span>2027 Wish (Optional)</span>
-                  <span className="mono-num">
-                    {wishText.length}/{LIMITS.MAX_WISH_CHARS}
-                  </span>
-                </div>
-                <textarea
-                  rows={4}
-                  maxLength={LIMITS.MAX_WISH_CHARS}
-                  value={wishText}
-                  onChange={(e) => setWishText(e.target.value)}
-                  placeholder="One wish for the year ahead..."
-                />
-              </label>
-            </div>
-          )}
+            {error && (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            )}
 
-          {step === 4 && (
-            <div className="archival-stack">
-              <span className="archival-kicker">FINAL ARCHIVAL SPECIFICATION</span>
-              <div className="review-summary-box">
-                <div className="review-row">
-                  <span>Recipient</span>
-                  <strong>{effectiveRecipient}</strong>
-                </div>
-                <div className="review-row">
-                  <span>Creator</span>
-                  <strong>{creatorName.trim()}</strong>
-                </div>
-                <div className="review-row">
-                  <span>Chamber 01 · Photos</span>
-                  <strong className="mono-num">{stagedPhotos.length} staged</strong>
-                </div>
-                <div className="review-row">
-                  <span>Chamber 02 · Note</span>
-                  <strong className="mono-num">
-                    {noteMessage.trim() ? "Wax-sealed" : "Open for friends"}
-                  </strong>
-                </div>
-                <div className="review-row">
-                  <span>Chamber 03 · Wish</span>
-                  <strong className="mono-num">
-                    {wishText.trim() ? "Inscribed" : "Open for friends"}
-                  </strong>
-                </div>
-                <div className="review-row">
-                  <span>Release Timestamp</span>
-                  <strong className="mono-num">JAN 01 2027 · 00:00 IST</strong>
-                </div>
-              </div>
-
-              {submitting && (
-                <div className="loading-inline" role="status">
-                  <Loader2 size={15} className="spin-icon" />
-                  <span>Locking chambers and minting recovery key...</span>
-                </div>
-              )}
-            </div>
-          )}
-
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          )}
-
-          {step === 4 && (
-            <GlassSurfaceProvider surface="hybrid">
+            {step === 4 && (
               <div className="wizard-slide-wrap">
                 <GlassSlideToConfirm
                   size="md"
@@ -819,34 +909,48 @@ export function CreateCapsuleDrawer({
                   Slide to seal until 2027
                 </GlassSlideToConfirm>
               </div>
-            </GlassSurfaceProvider>
-          )}
-
-          <div className="wizard-nav">
-            <button
-              type="button"
-              className="btn-hairline"
-              disabled={step === 0 || submitting}
-              onClick={() => {
-                setError(null);
-                setStep((s) => Math.max(0, s - 1));
-              }}
-            >
-              ← Back
-            </button>
-
-            {step < STEPS.length - 1 && (
-              <button type="button" className="btn-bone" onClick={handleNext}>
-                {step >= 1 &&
-                ((step === 1 && stagedPhotos.length === 0) ||
-                  (step === 2 && !noteMessage.trim()) ||
-                  (step === 3 && !wishText.trim()))
-                  ? "Skip / Continue →"
-                  : "Continue →"}
-              </button>
             )}
+
+            <div className="wizard-nav">
+              <GlassButton
+                size="md"
+                {...SECONDARY_SMOKED_GLASS}
+                disabled={step === 0 || submitting}
+                onClick={() => {
+                  setError(null);
+                  triggerMicroHaptic(6);
+                  setStep((s) => Math.max(0, s - 1));
+                }}
+              >
+                ← Back
+              </GlassButton>
+
+              {step < STEPS.length - 1 &&
+                (isSkippingStep ? (
+                  <GlassButton
+                    size="md"
+                    {...SECONDARY_SMOKED_GLASS}
+                    onClick={() => {
+                      void handleNext().catch(() => {});
+                    }}
+                  >
+                    Skip →
+                  </GlassButton>
+                ) : (
+                  <GlassActionButton
+                    size="md"
+                    resetKey={step}
+                    {...PRIMARY_VERMILION_GLASS}
+                    pendingLabel="Advancing"
+                    successLabel="Ready"
+                    onAction={handleNext}
+                  >
+                    Continue
+                  </GlassActionButton>
+                ))}
+            </div>
           </div>
-        </div>
+        </GlassSurfaceProvider>
       )}
     </StudioDrawer>
   );

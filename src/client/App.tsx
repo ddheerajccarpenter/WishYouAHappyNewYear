@@ -1,5 +1,8 @@
 import React, { Suspense, useEffect } from "react";
 import { Link, Route, Routes, useLocation } from "react-router-dom";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
+import { GlassSurfaceProvider } from "@/components/liquid-glass/glass-surface";
+import { PRIMARY_VERMILION_GLASS } from "./lib/glassProps";
 import { ThreeStageProvider } from "./three/ThreeStageProvider";
 import { AppShell } from "./components/AppShell";
 import { LandingPage } from "./pages/LandingPage";
@@ -29,20 +32,26 @@ function RoutePrivacySync() {
 
 function NotFoundView() {
   return (
-    <section className="page-container narrow-container">
-      <div className="archival-card archival-stack">
-        <span className="archival-kicker">404 · ARCHIVE</span>
-        <h1 className="editorial-headline">Page not found.</h1>
-        <p className="stone-copy">
-          The route you followed does not exist inside this 2027 archive.
-        </p>
-        <div>
-          <Link to="/" className="btn-bone">
-            Return to Observatory →
-          </Link>
+    <GlassSurfaceProvider surface="hybrid">
+      <section className="page-container narrow-container">
+        <div className="archival-card glass-sheet archival-stack p-6">
+          <span className="archival-kicker">404 · ARCHIVE</span>
+          <h1 className="editorial-headline">Page not found.</h1>
+          <p className="stone-copy">
+            The route you followed does not exist inside this 2027 archive.
+          </p>
+          <div>
+            <GlassButton
+              asChild
+              size="md"
+              {...PRIMARY_VERMILION_GLASS}
+            >
+              <Link to="/">Return to Observatory →</Link>
+            </GlassButton>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </GlassSurfaceProvider>
   );
 }
 

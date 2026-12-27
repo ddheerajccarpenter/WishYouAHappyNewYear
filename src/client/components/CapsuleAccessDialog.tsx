@@ -1,12 +1,16 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { KeyRound, Link2 } from "lucide-react";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
 import {
   GlassDialog,
-  GlassDialogClose,
   GlassDialogContent,
   GlassDialogDescription,
   GlassDialogFooter,
   GlassDialogTitle,
 } from "@/components/liquid-glass/glass-dialog";
+import { GlassSurfaceProvider } from "@/components/liquid-glass/glass-surface";
+import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
+import { PRIMARY_VERMILION_GLASS, SECONDARY_SMOKED_GLASS } from "../lib/glassProps";
 import { readRecentCapsules } from "../lib/recentCapsules";
 
 export function CapsuleAccessDialog({
@@ -90,136 +94,162 @@ export function CapsuleAccessDialog({
   };
 
   return (
-    <GlassDialog open={isOpen} onOpenChange={onOpenChange}>
-      <GlassDialogContent
-        blur={14}
-        tint={0.78}
-        className="text-[#F1EFEA]"
-      >
-        <GlassDialogTitle>Capsule Access</GlassDialogTitle>
-        <GlassDialogDescription>
-          Open an invitation link or unlock owner controls with your recovery key.
-        </GlassDialogDescription>
+    <GlassSurfaceProvider surface="hybrid">
+      <GlassDialog open={isOpen} onOpenChange={onOpenChange}>
+        <GlassDialogContent
+          dim={0.45}
+          blur={16}
+          tint={0.82}
+          className="z-50 border border-[#F1EFEA]/15 !bg-[#0B0D12]/80 text-[#F1EFEA] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_24px_80px_rgba(0,0,0,0.68)]"
+        >
+          <GlassDialogTitle className="glass-dialog-serif-title">
+            Capsule Access
+          </GlassDialogTitle>
+          <GlassDialogDescription className="text-[13.5px] leading-[1.45] !text-[#8A8983] !opacity-100">
+            Open an invitation link or unlock owner controls with your recovery key.
+          </GlassDialogDescription>
 
-        {/* Minimal flat architectural tab switch inside dialog */}
-        <div className="segmented-row" role="tablist" aria-label="Access mode">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "open"}
-            className={`segmented-btn ${activeTab === "open" ? "is-selected" : ""}`}
-            onClick={() => {
-              setActiveTab("open");
+          <GlassTabs
+            aria-label="Access mode"
+            value={activeTab}
+            onValueChange={(next) => {
+              setActiveTab(next);
               setError(null);
             }}
-          >
-            Open Code
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "recover"}
-            className={`segmented-btn ${activeTab === "recover" ? "is-selected" : ""}`}
-            onClick={() => {
-              setActiveTab("recover");
-              setError(null);
-            }}
-          >
-            Recover
-          </button>
-        </div>
+            size="lg"
+            surface="hybrid"
+            className="w-full border border-white/[0.09] !bg-white/[0.04] [&>button]:flex-1"
+            highlightClassName="border border-[#F1EFEA]/25 bg-white/[0.11] text-[#F1EFEA] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+            options={[
+              {
+                value: "open",
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    {activeTab === "open" && <span className="drawer-stepper-dot" aria-hidden="true" />}
+                    <span>Open Code</span>
+                  </span>
+                ),
+                icon: <Link2 size={14} strokeWidth={1.6} />,
+              },
+              {
+                value: "recover",
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    {activeTab === "recover" && <span className="drawer-stepper-dot" aria-hidden="true" />}
+                    <span>Recover</span>
+                  </span>
+                ),
+                icon: <KeyRound size={14} strokeWidth={1.6} />,
+              },
+            ]}
+          />
 
-        {activeTab === "open" ? (
-          <form onSubmit={handleOpenSubmit} className="archival-stack">
-            <label className="archival-field">
-              <span>Invite link, token, or NY27 key</span>
-              <input
-                type="text"
-                value={openInput}
-                onChange={(e) => setOpenInput(e.target.value)}
-                placeholder="https://.../c/... or NY27-XXXX-XXXX-XXXX"
-                autoFocus
-                spellCheck={false}
-              />
-            </label>
+          {activeTab === "open" ? (
+            <form onSubmit={handleOpenSubmit} className="archival-stack">
+              <label className="archival-field">
+                <span>Invite link, token, or NY27 key</span>
+                <input
+                  type="text"
+                  className="glass-input"
+                  value={openInput}
+                  onChange={(e) => setOpenInput(e.target.value)}
+                  placeholder="https://.../c/... or NY27-XXXX-XXXX-XXXX"
+                  autoFocus
+                  spellCheck={false}
+                />
+              </label>
 
-            {error && (
-              <p className="form-error" role="alert">
-                {error}
-              </p>
-            )}
+              {error && (
+                <p className="form-error" role="alert">
+                  {error}
+                </p>
+              )}
 
-            <GlassDialogFooter>
-              <GlassDialogClose>Cancel</GlassDialogClose>
-              <GlassDialogClose
-                type="submit"
-                variant="solid"
-                className="!bg-[#D95D39] !text-[#F1EFEA] hover:brightness-110"
-              >
-                Open Capsule
-              </GlassDialogClose>
-            </GlassDialogFooter>
-          </form>
-        ) : (
-          <form onSubmit={handleRecoverSubmit} className="archival-stack">
-            <label className="archival-field">
-              <span>Owner Recovery Key</span>
-              <input
-                type="text"
-                value={recoverCode}
-                onChange={(e) => setRecoverCode(e.target.value)}
-                placeholder="NY27-XXXX-XXXX-XXXX"
-                autoFocus
-                autoComplete="off"
-                spellCheck={false}
-              />
-            </label>
+              <GlassDialogFooter>
+                <GlassButton
+                  size="lg"
+                  {...SECONDARY_SMOKED_GLASS}
+                  onClick={() => onOpenChange(false)}
+                >
+                  Cancel
+                </GlassButton>
+                <GlassButton
+                  type="submit"
+                  size="lg"
+                  {...PRIMARY_VERMILION_GLASS}
+                >
+                  Open Capsule
+                </GlassButton>
+              </GlassDialogFooter>
+            </form>
+          ) : (
+            <form onSubmit={handleRecoverSubmit} className="archival-stack">
+              <label className="archival-field">
+                <span>Owner Recovery Key</span>
+                <input
+                  type="text"
+                  className="glass-input"
+                  value={recoverCode}
+                  onChange={(e) => setRecoverCode(e.target.value)}
+                  placeholder="NY27-XXXX-XXXX-XXXX"
+                  autoFocus
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </label>
 
-            {recentCapsules.length > 0 && (
-              <div className="recent-capsules-box">
-                <span className="archival-kicker">RECENT IN THIS BROWSER</span>
-                <ul className="recent-capsules-list">
-                  {recentCapsules.map((item) => (
-                    <li key={item.id} className="recent-capsule-row">
-                      <div>
-                        <strong>{item.recipientName}</strong>
-                        <span className="recent-capsule-meta">••••-{item.ownerSecretHint}</span>
-                      </div>
-                      <button
-                        type="button"
-                        className="btn-hairline btn-sm"
-                        onClick={() => {
-                          onOpenChange(false);
-                          onOpenInvitation(item.shareToken);
-                        }}
-                      >
-                        Open
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+              {recentCapsules.length > 0 && (
+                <div className="recent-capsules-box">
+                  <span className="archival-kicker">RECENT IN THIS BROWSER</span>
+                  <ul className="recent-capsules-list">
+                    {recentCapsules.map((item) => (
+                      <li key={item.id} className="recent-capsule-row">
+                        <div>
+                          <strong>{item.recipientName}</strong>
+                          <span className="recent-capsule-meta">••••-{item.ownerSecretHint}</span>
+                        </div>
+                        <GlassButton
+                          size="sm"
+                          {...SECONDARY_SMOKED_GLASS}
+                          onClick={() => {
+                            onOpenChange(false);
+                            onOpenInvitation(item.shareToken);
+                          }}
+                        >
+                          Open
+                        </GlassButton>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
-            {error && (
-              <p className="form-error" role="alert">
-                {error}
-              </p>
-            )}
+              {error && (
+                <p className="form-error" role="alert">
+                  {error}
+                </p>
+              )}
 
-            <GlassDialogFooter>
-              <GlassDialogClose>Cancel</GlassDialogClose>
-              <GlassDialogClose
-                type="submit"
-                variant="solid"
-                className="!bg-[#D95D39] !text-[#F1EFEA] hover:brightness-110"
-              >
-                Unlock Console
-              </GlassDialogClose>
-            </GlassDialogFooter>
-          </form>
-        )}
-      </GlassDialogContent>
-    </GlassDialog>
+              <GlassDialogFooter>
+                <GlassButton
+                  size="lg"
+                  {...SECONDARY_SMOKED_GLASS}
+                  onClick={() => onOpenChange(false)}
+                >
+                  Cancel
+                </GlassButton>
+                <GlassButton
+                  type="submit"
+                  size="lg"
+                  {...PRIMARY_VERMILION_GLASS}
+                >
+                  Unlock Console
+                </GlassButton>
+              </GlassDialogFooter>
+            </form>
+          )}
+        </GlassDialogContent>
+      </GlassDialog>
+    </GlassSurfaceProvider>
   );
 }

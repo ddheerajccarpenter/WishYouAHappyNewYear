@@ -9,6 +9,8 @@ import { GlassSurfaceProvider } from "@/components/liquid-glass/glass-surface";
 import { GlassTabBar, GlassTabBarPanel } from "@/components/liquid-glass/glass-tab-bar";
 import { RangeSlider } from "@/components/liquid-glass/controls/RangeSlider";
 import { RELEASE_AT_ISO } from "../../shared/constants";
+import { triggerMicroHaptic } from "../lib/deviceProfile";
+import { PRIMARY_VERMILION_GLASS, SECONDARY_SMOKED_GLASS } from "../lib/glassProps";
 import type { ChamberIndex } from "../three/capsuleScene";
 import { useThreeStage } from "../three/ThreeStageProvider";
 import { CountdownDisplay } from "./CountdownDisplay";
@@ -203,6 +205,7 @@ interface ObservatoryHudProps {
   sealResetKey?: number;
   customActionSlot?: React.ReactNode;
   hideControls?: boolean;
+  dimmed?: boolean;
 }
 
 export function ObservatoryHud({
@@ -217,6 +220,7 @@ export function ObservatoryHud({
   sealResetKey = 0,
   customActionSlot,
   hideControls = false,
+  dimmed = false,
 }: ObservatoryHudProps) {
   const {
     metrics,
@@ -252,6 +256,7 @@ export function ObservatoryHud({
   }, [hideControls, stage, exitToOverview]);
 
   const handleTabChange = (next: DockTabValue) => {
+    triggerMicroHaptic(8);
     const ch = TAB_TO_CHAMBER[next];
     if (ch === null) {
       exitToOverview();
@@ -267,11 +272,14 @@ export function ObservatoryHud({
     { value: "wish" as const, label: "Wish", icon: <WishIcon /> },
   ];
 
+  const dimClass = dimmed ? "hud-is-dimmed" : "";
+  const chromeDimClass = dimmed || stage === "opened" ? "hud-is-dimmed" : "";
+
   return (
     <GlassSurfaceProvider surface="hybrid">
       <div className="observatory-hud">
         {/* 1. Top Bar: Left minimal "2027" + dot | Right countdown + GlassButtonGroup */}
-        <header className="hud-top-row">
+        <header className={`hud-top-row ${chromeDimClass}`}>
           <button
             type="button"
             className="archival-mark-btn"
@@ -294,7 +302,7 @@ export function ObservatoryHud({
               <GlassButtonGroup
                 size="md"
                 material="tinted"
-                className="bg-[#12151C]/80 text-[#F1EFEA]"
+                className="border border-white/[0.14] bg-[#12151C]/82 text-[#F1EFEA]"
                 aria-label="Stage controls"
               >
                 <GlassButtonGroupItem
@@ -338,14 +346,12 @@ export function ObservatoryHud({
 
         {/* Minimal Top-Center ← Exit Liquid Glass Button when inside or opened */}
         {!hideControls && stage !== "overview" && (
-          <div className="hud-exit-center">
+          <div className={`hud-exit-center ${dimClass}`}>
             <GlassButton
               size="md"
-              material="tinted"
-              surface="hybrid"
+              {...SECONDARY_SMOKED_GLASS}
               icon={<ArrowLeftIcon />}
               iconPosition="start"
-              className="bg-[#141720]/88 text-[#F1EFEA]"
               aria-label="Exit chamber view"
               onClick={exitToOverview}
             >
@@ -372,14 +378,14 @@ export function ObservatoryHud({
 
         {/* 2. Bottom-Left Minimal Editorial Anchor (Desktop only, overview only) */}
         {!hideControls && stage === "overview" && (
-          <div className="hud-bottom-anchor" aria-hidden="false">
+          <div className={`hud-bottom-anchor ${dimClass}`} aria-hidden="false">
             <h1 className="editorial-headline">{anchorText}</h1>
           </div>
         )}
 
         {/* 3. Bottom-Center Floating Tactile Liquid Glass Dock */}
         {!hideControls && (
-          <div className="hud-bottom-dock">
+          <div className={`hud-bottom-dock ${chromeDimClass}`}>
             {lockNotice && (
               <div
                 key={lockNotice.tick}
@@ -408,7 +414,7 @@ export function ObservatoryHud({
                     )
                   }
                   iconPosition="start"
-                  className="bg-[#181B24]/90 text-[#F1EFEA]"
+                  className="border border-white/[0.14] bg-[#161922]/88 text-[#F1EFEA]"
                   onClick={() => openActiveChamber()}
                 >
                   {activeChamber === 1
@@ -437,6 +443,7 @@ export function ObservatoryHud({
                     step={1}
                     label=""
                     showValue={false}
+                    restFrost={0}
                     theme="dark"
                     color="#D95D39"
                     value={Math.round(explodeProgress * 100)}
@@ -479,9 +486,7 @@ export function ObservatoryHud({
                   <GlassActionButton
                     resetKey={sealResetKey}
                     size="lg"
-                    material="tinted"
-                    surface="hybrid"
-                    className="bg-[#181B24]/88 text-[#F1EFEA]"
+                    {...PRIMARY_VERMILION_GLASS}
                     pendingLabel="Opening"
                     successLabel="Ready"
                     onAction={() =>
@@ -496,9 +501,7 @@ export function ObservatoryHud({
 
                   <GlassButton
                     size="lg"
-                    material="tinted"
-                    surface="hybrid"
-                    className="bg-[#13161E]/85 text-[#F1EFEA]"
+                    {...SECONDARY_SMOKED_GLASS}
                     aria-label="Open or recover capsule"
                     title="Open or recover capsule"
                     onClick={onOpenAccess}

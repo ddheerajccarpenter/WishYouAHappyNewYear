@@ -24,6 +24,12 @@ export interface VellumMaps {
   roughnessMap: THREE.CanvasTexture;
 }
 
+export interface WaxSealMaps {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+}
+
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D | null] {
   const canvas = document.createElement("canvas");
   canvas.width = w;
@@ -239,10 +245,10 @@ export function createDegreeBevelMaps(pbrSize: 512 | 1024 = 512, anisotropy = 4)
     const cx = size / 2;
     const cy = size / 2;
 
-    // Fine radial brushed grain on bezel
+    // Fine radial brushed grain on visible bevel band (r ~ 206..256 out of 256)
     const rand = createSeededRandom(202741);
-    for (let r = 185 * scale; r <= 246 * scale; r += 2 * scale) {
-      const v = 198 + Math.round(rand() * 14);
+    for (let r = 205 * scale; r <= 255 * scale; r += 1.8 * scale) {
+      const v = 198 + Math.round(rand() * 16);
       aCtx.strokeStyle = `rgb(${v},${v - 2},${v - 6})`;
       aCtx.lineWidth = scale;
       aCtx.beginPath();
@@ -250,28 +256,28 @@ export function createDegreeBevelMaps(pbrSize: 512 | 1024 = 512, anisotropy = 4)
       aCtx.stroke();
     }
 
-    // Precision horological degree ticks
+    // Precision horological degree ticks mapped inside RingGeometry radial band
     for (let deg = 0; deg < 360; deg += 5) {
       const rad = (deg * Math.PI) / 180;
       const major = deg % 30 === 0;
       const medium = !major && deg % 15 === 0;
-      const innerR = (major ? 204 : medium ? 213 : 222) * scale;
-      const outerR = 238 * scale;
+      const innerR = (major ? 228 : medium ? 235 : 241) * scale;
+      const outerR = 252 * scale;
 
       aCtx.strokeStyle = major
-        ? "rgba(18, 20, 26, 0.72)"
+        ? "rgba(18, 20, 26, 0.82)"
         : medium
-          ? "rgba(18, 20, 26, 0.45)"
-          : "rgba(18, 20, 26, 0.25)";
-      aCtx.lineWidth = (major ? 1.9 : 1.05) * scale;
+          ? "rgba(18, 20, 26, 0.56)"
+          : "rgba(18, 20, 26, 0.34)";
+      aCtx.lineWidth = (major ? 2.1 : 1.15) * scale;
       aCtx.beginPath();
       aCtx.moveTo(cx + Math.cos(rad) * innerR, cy + Math.sin(rad) * innerR);
       aCtx.lineTo(cx + Math.cos(rad) * outerR, cy + Math.sin(rad) * outerR);
       aCtx.stroke();
 
       // Recessed etched bump lines
-      bCtx.strokeStyle = major ? "#323232" : medium ? "#525252" : "#6E6E6E";
-      bCtx.lineWidth = (major ? 2.1 : 1.1) * scale;
+      bCtx.strokeStyle = major ? "#2C2C2C" : medium ? "#4D4D4D" : "#6A6A6A";
+      bCtx.lineWidth = (major ? 2.2 : 1.2) * scale;
       bCtx.beginPath();
       bCtx.moveTo(cx + Math.cos(rad) * innerR, cy + Math.sin(rad) * innerR);
       bCtx.lineTo(cx + Math.cos(rad) * outerR, cy + Math.sin(rad) * outerR);
@@ -285,7 +291,7 @@ export function createDegreeBevelMaps(pbrSize: 512 | 1024 = 512, anisotropy = 4)
       [180, "45"],
       [270, "00"],
     ];
-    aCtx.font = `600 ${Math.round(12 * scale)}px ui-monospace, Menlo, monospace`;
+    aCtx.font = `600 ${Math.round(11 * scale)}px ui-monospace, Menlo, monospace`;
     aCtx.textAlign = "center";
     aCtx.textBaseline = "middle";
     bCtx.font = aCtx.font;
@@ -294,20 +300,20 @@ export function createDegreeBevelMaps(pbrSize: 512 | 1024 = 512, anisotropy = 4)
 
     for (const [deg, txt] of labels) {
       const rad = (deg * Math.PI) / 180;
-      const r = 194 * scale;
+      const r = 219 * scale;
       const tx = cx + Math.cos(rad) * r;
       const ty = cy + Math.sin(rad) * r;
       aCtx.save();
       aCtx.translate(tx, ty);
       aCtx.rotate(rad + Math.PI / 2);
-      aCtx.fillStyle = "rgba(18, 20, 26, 0.72)";
+      aCtx.fillStyle = "rgba(18, 20, 26, 0.84)";
       aCtx.fillText(txt, 0, 0);
       aCtx.restore();
 
       bCtx.save();
       bCtx.translate(tx, ty);
       bCtx.rotate(rad + Math.PI / 2);
-      bCtx.fillStyle = "#3A3A3A";
+      bCtx.fillStyle = "#2E2E2E";
       bCtx.fillText(txt, 0, 0);
       bCtx.restore();
     }
@@ -317,22 +323,22 @@ export function createDegreeBevelMaps(pbrSize: 512 | 1024 = 512, anisotropy = 4)
       [45, "2026 → 2027"],
       [225, "IST 00:00"],
     ];
-    aCtx.font = `500 ${Math.round(9.5 * scale)}px ui-monospace, Menlo, monospace`;
+    aCtx.font = `600 ${Math.round(8.5 * scale)}px ui-monospace, Menlo, monospace`;
     bCtx.font = aCtx.font;
     for (const [deg, txt] of inscriptions) {
       const rad = (deg * Math.PI) / 180;
-      const r = 195 * scale;
+      const r = 220 * scale;
       aCtx.save();
       aCtx.translate(cx + Math.cos(rad) * r, cy + Math.sin(rad) * r);
       aCtx.rotate(rad + Math.PI / 2);
-      aCtx.fillStyle = "rgba(24, 26, 32, 0.56)";
+      aCtx.fillStyle = "rgba(24, 26, 32, 0.68)";
       aCtx.fillText(txt, 0, 0);
       aCtx.restore();
 
       bCtx.save();
       bCtx.translate(cx + Math.cos(rad) * r, cy + Math.sin(rad) * r);
       bCtx.rotate(rad + Math.PI / 2);
-      bCtx.fillStyle = "#484848";
+      bCtx.fillStyle = "#3E3E3E";
       bCtx.fillText(txt, 0, 0);
       bCtx.restore();
     }
@@ -536,51 +542,86 @@ export function createSpunBrassMaps(pbrSize: 512 | 1024 = 512, anisotropy = 4): 
   };
 }
 
-export function createWaxSealMaps(anisotropy = 4): PbrMapPair {
+export function createWaxSealMaps(anisotropy = 4): WaxSealMaps {
   const size = 256;
+  const [albedoCanvas, aCtx] = makeCanvas(size, size);
   const [bumpCanvas, bCtx] = makeCanvas(size, size);
   const [roughCanvas, rCtx] = makeCanvas(size, size);
 
-  if (bCtx && rCtx) {
-    bCtx.fillStyle = "#707070";
+  if (aCtx && bCtx && rCtx) {
+    // Grayscale relief albedo multiplied by vermilion #D95D39 material color
+    aCtx.fillStyle = "#C6C6C6";
+    aCtx.fillRect(0, 0, size, size);
+    const basinGrad = aCtx.createRadialGradient(128, 128, 18, 128, 128, 92);
+    basinGrad.addColorStop(0.0, "#B2B2B2");
+    basinGrad.addColorStop(0.82, "#A0A0A0");
+    basinGrad.addColorStop(1.0, "#DCDCDC");
+    aCtx.fillStyle = basinGrad;
+    aCtx.beginPath();
+    aCtx.arc(128, 128, 92, 0, Math.PI * 2);
+    aCtx.fill();
+
+    bCtx.fillStyle = "#484848";
     bCtx.fillRect(0, 0, size, size);
-    rCtx.fillStyle = "#565656";
+    rCtx.fillStyle = "#686868";
     rCtx.fillRect(0, 0, size, size);
 
-    // Outer raised irregular wax rim
-    bCtx.strokeStyle = "#ECECEC";
-    bCtx.lineWidth = 10;
+    // Outer raised wax lip + sculpted inner ring
+    aCtx.strokeStyle = "#F4F4F4";
+    aCtx.lineWidth = 14;
+    aCtx.beginPath();
+    aCtx.arc(128, 128, 102, 0, Math.PI * 2);
+    aCtx.stroke();
+
+    aCtx.strokeStyle = "#E4E4E4";
+    aCtx.lineWidth = 5;
+    aCtx.beginPath();
+    aCtx.arc(128, 128, 78, 0, Math.PI * 2);
+    aCtx.stroke();
+
+    bCtx.strokeStyle = "#F8F8F8";
+    bCtx.lineWidth = 14;
     bCtx.beginPath();
-    bCtx.arc(128, 128, 96, 0, Math.PI * 2);
+    bCtx.arc(128, 128, 102, 0, Math.PI * 2);
     bCtx.stroke();
 
-    bCtx.strokeStyle = "#B8B8B8";
-    bCtx.lineWidth = 3;
+    bCtx.strokeStyle = "#D4D4D4";
+    bCtx.lineWidth = 5;
     bCtx.beginPath();
-    bCtx.arc(128, 128, 76, 0, Math.PI * 2);
+    bCtx.arc(128, 128, 78, 0, Math.PI * 2);
     bCtx.stroke();
 
     // Raised crest ridges are glossier (lower roughness) than recessed basin
-    rCtx.strokeStyle = "#282828";
-    rCtx.lineWidth = 10;
+    rCtx.strokeStyle = "#202020";
+    rCtx.lineWidth = 14;
     rCtx.beginPath();
-    rCtx.arc(128, 128, 96, 0, Math.PI * 2);
+    rCtx.arc(128, 128, 102, 0, Math.PI * 2);
     rCtx.stroke();
 
-    bCtx.fillStyle = "#F0F0F0";
-    bCtx.font = "600 84px Georgia, serif";
+    aCtx.font = "600 84px Georgia, serif";
+    aCtx.textAlign = "center";
+    aCtx.textBaseline = "middle";
+    // Subtle dark embossed shadow under 27 relief
+    aCtx.fillStyle = "#7D7D7D";
+    aCtx.fillText("27", 130, 135);
+    aCtx.fillStyle = "#FAFAFA";
+    aCtx.fillText("27", 128, 132);
+
+    bCtx.fillStyle = "#FFFFFF";
+    bCtx.font = aCtx.font;
     bCtx.textAlign = "center";
     bCtx.textBaseline = "middle";
     bCtx.fillText("27", 128, 132);
 
-    rCtx.fillStyle = "#242424";
-    rCtx.font = bCtx.font;
+    rCtx.fillStyle = "#1B1B1B";
+    rCtx.font = aCtx.font;
     rCtx.textAlign = "center";
     rCtx.textBaseline = "middle";
     rCtx.fillText("27", 128, 132);
   }
 
   return {
+    map: configureTex(albedoCanvas, anisotropy, { srgb: true, wrapT: THREE.ClampToEdgeWrapping }),
     bumpMap: configureTex(bumpCanvas, anisotropy, { wrapT: THREE.ClampToEdgeWrapping }),
     roughnessMap: configureTex(roughCanvas, anisotropy, { wrapT: THREE.ClampToEdgeWrapping }),
   };

@@ -44,8 +44,8 @@ export function detectDeviceProfile(input: DeviceProbeInput = {}): DeviceQuality
   const rawMem =
     input.deviceMemoryGb !== undefined
       ? input.deviceMemoryGb
-      : typeof (nav as { deviceMemory?: unknown } | undefined)?.deviceMemory === "number"
-        ? ((nav as { deviceMemory: number }).deviceMemory ?? null)
+      : typeof (nav as (Navigator & { deviceMemory?: unknown }) | undefined)?.deviceMemory === "number"
+        ? ((nav as Navigator & { deviceMemory: number }).deviceMemory ?? null)
         : null;
   const deviceMemoryGb = rawMem !== null && rawMem > 0 ? rawMem : null;
 

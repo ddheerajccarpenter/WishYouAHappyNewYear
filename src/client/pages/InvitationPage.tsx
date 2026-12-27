@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { GlassActionButton } from "@/components/liquid-glass/glass-action-button";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
+import { GlassSurfaceProvider } from "@/components/liquid-glass/glass-surface";
 import type {
   ContributionCounts,
   PublicCapsuleSummary,
@@ -15,6 +16,7 @@ import type {
   ChamberWishItem,
 } from "../lib/chamberContent";
 import { subscribeCapsuleBroadcast } from "../lib/supabaseRealtime";
+import { PRIMARY_VERMILION_GLASS, SECONDARY_SMOKED_GLASS } from "../lib/glassProps";
 import type { ChamberIndex } from "../three/capsuleScene";
 import { useThreeStage } from "../three/ThreeStageProvider";
 import { ChamberOverlays } from "../components/ChamberOverlays";
@@ -289,14 +291,16 @@ export function InvitationPage() {
               message={errorState?.message || "This Time Capsule invitation could not be loaded."}
               onRetry={errorState?.code === "NETWORK_ERROR" ? loadInvitation : undefined}
             />
-            <div className="modal-actions">
-              <Link to="/" className="btn-hairline">
-                Return Home
-              </Link>
-              <Link to="/create" className="btn-bone">
-                Seal a Capsule →
-              </Link>
-            </div>
+            <GlassSurfaceProvider surface="hybrid">
+              <div className="modal-actions">
+                <GlassButton asChild size="md" {...SECONDARY_SMOKED_GLASS}>
+                  <Link to="/">Return Home</Link>
+                </GlassButton>
+                <GlassButton asChild size="md" {...PRIMARY_VERMILION_GLASS}>
+                  <Link to="/create">Seal a Capsule →</Link>
+                </GlassButton>
+              </div>
+            </GlassSurfaceProvider>
           </div>
         </div>
       </div>
@@ -338,9 +342,7 @@ export function InvitationPage() {
             <>
               <GlassActionButton
                 size="lg"
-                material="tinted"
-                surface="hybrid"
-                className="bg-[#181B24]/88 text-[#F1EFEA]"
+                {...PRIMARY_VERMILION_GLASS}
                 pendingLabel="Opening"
                 successLabel="Open"
                 onAction={() =>
@@ -355,9 +357,7 @@ export function InvitationPage() {
               {hasAnimatedReveal && (
                 <GlassButton
                   size="lg"
-                  material="tinted"
-                  surface="hybrid"
-                  className="bg-[#13161E]/85 text-[#F1EFEA]"
+                  {...SECONDARY_SMOKED_GLASS}
                   onClick={replayReveal}
                 >
                   Replay
@@ -367,9 +367,7 @@ export function InvitationPage() {
           ) : (
             <GlassActionButton
               size="lg"
-              material="tinted"
-              surface="hybrid"
-              className="bg-[#181B24]/88 text-[#F1EFEA]"
+              {...PRIMARY_VERMILION_GLASS}
               resetKey={activeModal ?? "idle"}
               pendingLabel="Opening"
               successLabel="Open"

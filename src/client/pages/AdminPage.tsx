@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
+import { GlassSurfaceProvider } from "@/components/liquid-glass/glass-surface";
 import {
   Activity,
   Box,
@@ -35,6 +37,11 @@ import {
   patchAdminCapsule,
   patchAdminModeration,
 } from "../lib/api";
+import {
+  DANGER_SMOKED_GLASS,
+  PRIMARY_VERMILION_GLASS,
+  SECONDARY_SMOKED_GLASS,
+} from "../lib/glassProps";
 import { useThreeStage } from "../three/ThreeStageProvider";
 import { AccessibleModal, StatusNotice } from "../components/MotionPrimitives";
 
@@ -312,96 +319,114 @@ export function AdminPage() {
 
   if (tabLimitBlocked && !authenticated) {
     return (
-      <section className="page-container narrow-container">
-        <div className="auth-vault-card">
-          <StatusNotice
-            tone="warning"
-            title="Maximum Concurrent Admin Pages Reached (2 / 2)"
-            message={tabLimitBlocked}
-            onRetry={checkSession}
-          />
-          <p className="muted-copy">
-            Close one of the two active admin tabs, or re-enter your admin ID and password below to
-            release stale slots and claim this page.
-          </p>
-          <form onSubmit={handleReleaseOtherSessions} className="field-stack">
-            <label className="field-label">
-              <span>Admin ID (Email)</span>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Admin email"
-                autoComplete="username"
-                required
-              />
-            </label>
-            <label className="field-label">
-              <span>Admin Password</span>
-              <input
-                type="password"
-                value={passcode}
-                onChange={(e) => setPasscode(e.target.value)}
-                placeholder="Enter password"
-                autoComplete="current-password"
-                required
-              />
-            </label>
-            {loginError && <p className="form-error" role="alert">{loginError}</p>}
-            <button type="submit" className="btn btn-primary" disabled={loggingIn}>
-              <Lock size={15} />
-              <span>{loggingIn ? "Releasing..." : "Release Previous Tabs & Open Here"}</span>
-            </button>
-          </form>
-        </div>
-      </section>
+      <GlassSurfaceProvider surface="hybrid">
+        <section className="page-container narrow-container">
+          <div className="auth-vault-card glass-sheet">
+            <StatusNotice
+              tone="warning"
+              title="Maximum Concurrent Admin Pages Reached (2 / 2)"
+              message={tabLimitBlocked}
+              onRetry={checkSession}
+            />
+            <p className="muted-copy">
+              Close one of the two active admin tabs, or re-enter your admin ID and password below to
+              release stale slots and claim this page.
+            </p>
+            <form onSubmit={handleReleaseOtherSessions} className="field-stack">
+              <label className="field-label">
+                <span>Admin ID (Email)</span>
+                <input
+                  type="email"
+                  className="glass-input"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Admin email"
+                  autoComplete="username"
+                  required
+                />
+              </label>
+              <label className="field-label">
+                <span>Admin Password</span>
+                <input
+                  type="password"
+                  className="glass-input"
+                  value={passcode}
+                  onChange={(e) => setPasscode(e.target.value)}
+                  placeholder="Enter password"
+                  autoComplete="current-password"
+                  required
+                />
+              </label>
+              {loginError && <p className="form-error" role="alert">{loginError}</p>}
+              <GlassButton
+                type="submit"
+                size="md"
+                {...PRIMARY_VERMILION_GLASS}
+                disabled={loggingIn}
+              >
+                <Lock size={15} />
+                <span>{loggingIn ? "Releasing..." : "Release Previous Tabs & Open Here"}</span>
+              </GlassButton>
+            </form>
+          </div>
+        </section>
+      </GlassSurfaceProvider>
     );
   }
 
   if (!authenticated) {
     return (
-      <section className="page-container narrow-container">
-        <div className="auth-vault-card">
-          <div className="experience-icon">
-            <ShieldCheck size={22} strokeWidth={1.75} />
+      <GlassSurfaceProvider surface="hybrid">
+        <section className="page-container narrow-container">
+          <div className="auth-vault-card glass-sheet">
+            <div className="experience-icon">
+              <ShieldCheck size={20} strokeWidth={1.6} />
+            </div>
+            <p className="eyebrow-tag">Operations Console</p>
+            <h1 className="section-title">Admin Authentication</h1>
+            <p className="muted-copy">
+              Sign in with your administrator ID and password. Maximum 2 concurrent admin pages can be
+              open simultaneously.
+            </p>
+            <form onSubmit={handleLogin} className="field-stack">
+              <label className="field-label">
+                <span>Admin ID (Email)</span>
+                <input
+                  type="email"
+                  className="glass-input"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="admin@domain"
+                  autoComplete="username"
+                  required
+                />
+              </label>
+              <label className="field-label">
+                <span>Admin Password</span>
+                <input
+                  type="password"
+                  className="glass-input"
+                  value={passcode}
+                  onChange={(e) => setPasscode(e.target.value)}
+                  placeholder="Enter admin password"
+                  autoComplete="current-password"
+                  required
+                />
+              </label>
+              {loginError && <p className="form-error" role="alert">{loginError}</p>}
+              <GlassButton
+                type="submit"
+                size="md"
+                {...PRIMARY_VERMILION_GLASS}
+                disabled={loggingIn}
+              >
+                <Lock size={15} />
+                <span>{loggingIn ? "Verifying..." : "Enter Admin Dashboard"}</span>
+              </GlassButton>
+            </form>
           </div>
-          <p className="eyebrow-tag">Operations Console</p>
-          <h1 className="section-title">Admin Authentication</h1>
-          <p className="muted-copy">
-            Sign in with your administrator ID and password. Maximum 2 concurrent admin pages can be
-            open simultaneously.
-          </p>
-          <form onSubmit={handleLogin} className="field-stack">
-            <label className="field-label">
-              <span>Admin ID (Email)</span>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@domain"
-                autoComplete="username"
-                required
-              />
-            </label>
-            <label className="field-label">
-              <span>Admin Password</span>
-              <input
-                type="password"
-                value={passcode}
-                onChange={(e) => setPasscode(e.target.value)}
-                placeholder="Enter admin password"
-                autoComplete="current-password"
-                required
-              />
-            </label>
-            {loginError && <p className="form-error" role="alert">{loginError}</p>}
-            <button type="submit" className="btn btn-primary" disabled={loggingIn}>
-              <Lock size={15} />
-              <span>{loggingIn ? "Verifying..." : "Enter Admin Dashboard"}</span>
-            </button>
-          </form>
-        </div>
-      </section>
+        </section>
+      </GlassSurfaceProvider>
     );
   }
 
@@ -417,22 +442,23 @@ export function AdminPage() {
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
 
   return (
-    <section className="page-container admin-layout">
-      <aside className="admin-sidebar" aria-label="Admin sections">
-        <div className="admin-sidebar-head">
-          <span className="eyebrow-tag">Admin · {activePages}/2 Pages</span>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={async () => {
-              await adminLogout();
-              setAuthenticated(false);
-            }}
-          >
-            <LogOut size={14} />
-            <span>Sign Out</span>
-          </button>
-        </div>
+    <GlassSurfaceProvider surface="hybrid">
+      <section className="page-container admin-layout">
+        <aside className="admin-sidebar" aria-label="Admin sections">
+          <div className="admin-sidebar-head">
+            <span className="eyebrow-tag">Admin · {activePages}/2 Pages</span>
+            <GlassButton
+              size="sm"
+              {...SECONDARY_SMOKED_GLASS}
+              onClick={async () => {
+                await adminLogout();
+                setAuthenticated(false);
+              }}
+            >
+              <LogOut size={14} />
+              <span>Sign Out</span>
+            </GlassButton>
+          </div>
         <nav className="admin-nav">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -476,10 +502,10 @@ export function AdminPage() {
                 />
               </label>
             )}
-            <button type="button" className="btn btn-secondary btn-sm" onClick={loadSectionData}>
+            <GlassButton size="sm" {...SECONDARY_SMOKED_GLASS} onClick={loadSectionData}>
               <RefreshCw size={14} />
               <span>Refresh</span>
-            </button>
+            </GlassButton>
           </div>
         </div>
 
@@ -592,14 +618,14 @@ export function AdminPage() {
                       </td>
                       <td>{cap.isUnlocked ? "Unlocked" : "Sealed"}</td>
                       <td>
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
+                        <GlassButton
+                          size="sm"
+                          {...SECONDARY_SMOKED_GLASS}
                           onClick={() => handleInspectCapsule(cap.id)}
                         >
                           <Eye size={13} />
                           <span>Inspect</span>
-                        </button>
+                        </GlassButton>
                       </td>
                     </tr>
                   ))}
@@ -707,27 +733,27 @@ export function AdminPage() {
                         </td>
                         <td>
                           <div className="credential-actions">
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
+                            <GlassButton
+                              size="sm"
+                              {...SECONDARY_SMOKED_GLASS}
                               onClick={() => handleModerate(kind, id, "visible")}
                             >
                               Visible
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
+                            </GlassButton>
+                            <GlassButton
+                              size="sm"
+                              {...SECONDARY_SMOKED_GLASS}
                               onClick={() => handleModerate(kind, id, "flagged")}
                             >
                               Flag
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-danger-outline btn-sm"
+                            </GlassButton>
+                            <GlassButton
+                              size="sm"
+                              {...DANGER_SMOKED_GLASS}
                               onClick={() => handleModerate(kind, id, "removed")}
                             >
                               Remove
-                            </button>
+                            </GlassButton>
                           </div>
                         </td>
                       </tr>
@@ -824,25 +850,25 @@ export function AdminPage() {
 
         {section !== "overview" && section !== "health" && totalPages > 1 && (
           <div className="pagination-bar">
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
+            <GlassButton
+              size="sm"
+              {...SECONDARY_SMOKED_GLASS}
               disabled={page <= 1 || loadingData}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
             >
               Previous
-            </button>
+            </GlassButton>
             <span className="mono-num">
               Page {page} of {totalPages}
             </span>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
+            <GlassButton
+              size="sm"
+              {...SECONDARY_SMOKED_GLASS}
               disabled={page >= totalPages || loadingData}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             >
               Next
-            </button>
+            </GlassButton>
           </div>
         )}
       </div>
@@ -877,9 +903,9 @@ export function AdminPage() {
               </div>
             </div>
             <div className="credential-actions">
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
+              <GlassButton
+                size="sm"
+                {...SECONDARY_SMOKED_GLASS}
                 onClick={async () => {
                   await patchAdminCapsule(selectedCapsule.id, {
                     shareStatus: selectedCapsule.shareStatus === "active" ? "revoked" : "active",
@@ -889,10 +915,10 @@ export function AdminPage() {
                 }}
               >
                 {selectedCapsule.shareStatus === "active" ? "Revoke Invite" : "Activate Invite"}
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
+              </GlassButton>
+              <GlassButton
+                size="sm"
+                {...SECONDARY_SMOKED_GLASS}
                 onClick={async () => {
                   await patchAdminCapsule(selectedCapsule.id, {
                     isModeratedHidden: !selectedCapsule.isModeratedHidden,
@@ -902,11 +928,12 @@ export function AdminPage() {
                 }}
               >
                 {selectedCapsule.isModeratedHidden ? "Unhide Capsule" : "Hide Capsule"}
-              </button>
+              </GlassButton>
             </div>
           </div>
         )}
       </AccessibleModal>
-    </section>
+      </section>
+    </GlassSurfaceProvider>
   );
 }

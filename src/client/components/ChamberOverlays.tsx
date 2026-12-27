@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
+import { GlassSurfaceProvider } from "@/components/liquid-glass/glass-surface";
 import {
   clampPhotoIndex,
   stepPhotoIndex,
@@ -9,12 +11,12 @@ import { useThreeStage } from "../three/ThreeStageProvider";
 function CloseIcon() {
   return (
     <svg
-      width="16"
-      height="16"
+      width="15"
+      height="15"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.5"
+      strokeWidth="1.6"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -28,12 +30,12 @@ function CloseIcon() {
 function ChevronLeftIcon() {
   return (
     <svg
-      width="16"
-      height="16"
+      width="15"
+      height="15"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.5"
+      strokeWidth="1.6"
       strokeLinecap="round"
       strokeLinejoin="round"
       className="rtl:-scale-x-100"
@@ -47,12 +49,12 @@ function ChevronLeftIcon() {
 function ChevronRightIcon() {
   return (
     <svg
-      width="16"
-      height="16"
+      width="15"
+      height="15"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.5"
+      strokeWidth="1.6"
       strokeLinecap="round"
       strokeLinejoin="round"
       className="rtl:-scale-x-100"
@@ -141,7 +143,6 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
   const slideSeqRef = useRef(0);
   const clearPrevTimerRef = useRef<number | null>(null);
 
-  // Sync Photo Slide transitions cleanly
   useEffect(() => {
     if (stage !== "opened" || activeChamber !== 1 || photos.length === 0) {
       setPhotoSlide(null);
@@ -193,7 +194,6 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
     };
   }, [photoSlide?.key, photoSlide?.previous, reducedMotion]);
 
-  // Choreographed reveal delay synced to each chamber's 3D physical opening
   useEffect(() => {
     if (disabled || stage !== "opened" || activeChamber === null || isTimeLocked) {
       setRevealed(false);
@@ -236,7 +236,6 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
     [photos.length, setActivePhotoIndex, closeOpenedOverlay],
   );
 
-  // Keyboard navigation while an archival overlay is open
   useEffect(() => {
     if (disabled || stage !== "opened" || activeChamber === null || isTimeLocked) return;
 
@@ -293,289 +292,228 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
   }
 
   return (
-    <div
-      className="chamber-overlay-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label={
-        activeChamber === 1
-          ? "Chamber 01 Photo Viewer"
-          : activeChamber === 2
-            ? "Chamber 02 Sealed Note"
-            : "Chamber 03 2027 Wish Folio"
-      }
-      onClick={(e) => {
-        if (e.target === e.currentTarget) closeOpenedOverlay();
-      }}
-    >
-      <button
-        type="button"
-        className="chamber-overlay-close"
-        aria-label="Back to chamber"
-        onClick={closeOpenedOverlay}
+    <GlassSurfaceProvider surface="hybrid">
+      <div
+        className="chamber-overlay-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-label={
+          activeChamber === 1
+            ? "Chamber 01 Photo Viewer"
+            : activeChamber === 2
+              ? "Chamber 02 Sealed Note"
+              : "Chamber 03 2027 Wish Folio"
+        }
+        onClick={(e) => {
+          if (e.target === e.currentTarget) closeOpenedOverlay();
+        }}
       >
-        <CloseIcon />
-      </button>
-
-      {/* CHAMBER 01: Continuous "Step Into Photo" Viewer */}
-      {activeChamber === 1 && (
-        <div className="photo-viewer-shell">
-          {photos.length === 0 ? (
-            <div className="archival-empty-folio">
-              <span className="archival-kicker">CHAMBER 01 · MEMORY SLIDE</span>
-              <p className="stone-copy">
-                {stageContent.emptyLabels?.photos ??
-                  "No photos were sealed in Chamber 01 before midnight."}
-              </p>
-              <button type="button" className="btn-hairline btn-sm" onClick={closeOpenedOverlay}>
-                Return to Chamber
-              </button>
-            </div>
-          ) : (
-            <>
-              <div
-                className="photo-viewer-stage"
-                onClick={() => stepPhoto(1)}
-                role="button"
-                tabIndex={0}
-                aria-label={
-                  photos.length > 1
-                    ? `Photo ${safePhotoIndex + 1} of ${photos.length}. Click or press Space for next photo.`
-                    : `Photo 1 of 1. Click to close.`
-                }
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    stepPhoto(1);
-                  }
-                }}
-              >
-                {photoSlide?.previous && (
-                  <div
-                    key={`prev-${photoSlide.key}`}
-                    className={`photo-stage-layer ${
-                      photoSlide.dir === 1 ? "is-exit-forward" : "is-exit-back"
-                    }`}
-                  >
-                    <img
-                      src={photoSlide.previous.url}
-                      alt={photoSlide.previous.caption || "Previous capsule photo"}
-                      className="photo-viewer-img"
-                    />
-                  </div>
-                )}
-
-                {photoSlide?.current && (
-                  <div
-                    key={`curr-${photoSlide.key}`}
-                    className={`photo-stage-layer ${
-                      photoSlide.previous
-                        ? photoSlide.dir === 1
-                          ? "is-enter-forward"
-                          : "is-enter-back"
-                        : "is-enter-initial"
-                    }`}
-                  >
-                    <img
-                      src={photoSlide.current.url}
-                      alt={
-                        photoSlide.current.caption ||
-                        `Capsule print ${safePhotoIndex + 1}`
-                      }
-                      className="photo-viewer-img"
-                    />
-                  </div>
-                )}
-              </div>
-
-              <div className="photo-viewer-meta">
-                <div className="photo-viewer-stamp">
-                  <span className="mono-num photo-stamp-date">
-                    {photos[safePhotoIndex].dateLabel}
-                  </span>
-                  {photos[safePhotoIndex].caption && (
-                    <p className="photo-stamp-caption">{photos[safePhotoIndex].caption}</p>
-                  )}
-                  <span className="photo-stamp-author">
-                    {photos[safePhotoIndex].contributorName}
-                  </span>
-                </div>
-
-                <div className="photo-viewer-controls">
-                  {photos.length > 1 && (
-                    <button
-                      type="button"
-                      className="viewer-nav-btn"
-                      aria-label="Previous photo"
-                      onClick={() => stepPhoto(-1)}
-                    >
-                      <ChevronLeftIcon />
-                    </button>
-                  )}
-
-                  <div className="photo-dots-row" role="tablist" aria-label="Select photo">
-                    {photos.map((item, idx) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={idx === safePhotoIndex}
-                        aria-label={`Photo ${idx + 1} of ${photos.length}`}
-                        className={`photo-dot-btn ${idx === safePhotoIndex ? "is-active" : ""}`}
-                        onClick={() => setActivePhotoIndex(idx)}
-                      />
-                    ))}
-                  </div>
-
-                  <span className="mono-num photo-count-label">
-                    {safePhotoIndex + 1} / {photos.length}
-                  </span>
-
-                  {photos.length > 1 && (
-                    <button
-                      type="button"
-                      className="viewer-nav-btn"
-                      aria-label="Next photo"
-                      onClick={() => stepPhoto(1)}
-                    >
-                      <ChevronRightIcon />
-                    </button>
-                  )}
-                </div>
-              </div>
-            </>
-          )}
+        <div className="chamber-overlay-close-wrap">
+          <GlassButton
+            size="sm"
+            material="tinted"
+            className="aspect-square !px-0 border border-white/[0.16] bg-[#161922]/86 text-[#F1EFEA]"
+            aria-label="Back to chamber"
+            onClick={closeOpenedOverlay}
+          >
+            <CloseIcon />
+          </GlassButton>
         </div>
-      )}
 
-      {/* CHAMBER 02: Warm Bone-Paper Letter Sheet */}
-      {activeChamber === 2 && (
-        <article className="note-sheet-card">
-          {notes.length === 0 ? (
-            <div className="note-sheet-empty">
-              <span className="archival-kicker">CHAMBER 02 · SEALED NOTE</span>
-              <p className="note-empty-copy">
-                {stageContent.emptyLabels?.notes ??
-                  "No notes were sealed in Chamber 02 before midnight."}
-              </p>
-            </div>
-          ) : (
-            (() => {
-              const safeIdx = noteIndex % notes.length;
-              const current = notes[safeIdx];
-              return (
-                <>
-                  <header className="note-sheet-header">
-                    <div className="note-sheet-crest">
-                      <span className="note-crest-mark">
-                        <WaxCrestIcon />
-                      </span>
-                      <div>
-                        <span className="note-sheet-kicker">CHAMBER 02 · UNSEALED NOTE</span>
-                        <span className="mono-num note-sheet-date">{current.dateLabel}</span>
-                      </div>
+        {/* CHAMBER 01: Continuous "Step Into Photo" Viewer */}
+        {activeChamber === 1 && (
+          <div className="photo-viewer-shell">
+            {photos.length === 0 ? (
+              <div className="archival-empty-folio">
+                <span className="archival-kicker">CHAMBER 01 · MEMORY SLIDE</span>
+                <p className="stone-copy">
+                  {stageContent.emptyLabels?.photos ??
+                    "No photos were sealed in Chamber 01 before midnight."}
+                </p>
+                <GlassButton
+                  size="sm"
+                  material="tinted"
+                  className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                  onClick={closeOpenedOverlay}
+                >
+                  Return to Chamber
+                </GlassButton>
+              </div>
+            ) : (
+              <>
+                <div
+                  className="photo-viewer-stage"
+                  onClick={() => stepPhoto(1)}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={
+                    photos.length > 1
+                      ? `Photo ${safePhotoIndex + 1} of ${photos.length}. Click or press Space for next photo.`
+                      : `Photo 1 of 1. Click to close.`
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      stepPhoto(1);
+                    }
+                  }}
+                >
+                  {photoSlide?.previous && (
+                    <div
+                      key={`prev-${photoSlide.key}`}
+                      className={`photo-stage-layer ${
+                        photoSlide.dir === 1 ? "is-exit-forward" : "is-exit-back"
+                      }`}
+                    >
+                      <img
+                        src={photoSlide.previous.url}
+                        alt={photoSlide.previous.caption || "Previous capsule photo"}
+                        className="photo-viewer-img"
+                      />
                     </div>
-                  </header>
+                  )}
 
-                  <div className="note-sheet-scroll">
-                    <p className="note-sheet-body">{current.message}</p>
-                    <footer className="note-sheet-signature">
-                      <span>— {current.contributorName}</span>
-                    </footer>
+                  {photoSlide?.current && (
+                    <div
+                      key={`curr-${photoSlide.key}`}
+                      className={`photo-stage-layer ${
+                        photoSlide.previous
+                          ? photoSlide.dir === 1
+                            ? "is-enter-forward"
+                            : "is-enter-back"
+                          : "is-enter-initial"
+                      }`}
+                    >
+                      <img
+                        src={photoSlide.current.url}
+                        alt={
+                          photoSlide.current.caption ||
+                          `Capsule print ${safePhotoIndex + 1}`
+                        }
+                        className="photo-viewer-img"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="photo-viewer-meta">
+                  <div className="photo-viewer-stamp">
+                    <span className="mono-num photo-stamp-date">
+                      {photos[safePhotoIndex].dateLabel}
+                    </span>
+                    {photos[safePhotoIndex].caption && (
+                      <p className="photo-stamp-caption">{photos[safePhotoIndex].caption}</p>
+                    )}
+                    <span className="photo-stamp-author">
+                      {photos[safePhotoIndex].contributorName}
+                    </span>
                   </div>
 
-                  {notes.length > 1 && (
-                    <div className="overlay-pager-bar">
-                      <button
-                        type="button"
-                        className="viewer-nav-btn viewer-nav-btn--light"
-                        aria-label="Previous note"
-                        onClick={() =>
-                          setNoteIndex((i) => (i - 1 + notes.length) % notes.length)
-                        }
+                  <div className="photo-viewer-controls">
+                    {photos.length > 1 && (
+                      <GlassButton
+                        size="sm"
+                        material="tinted"
+                        className="aspect-square !px-0 border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                        aria-label="Previous photo"
+                        onClick={() => stepPhoto(-1)}
                       >
                         <ChevronLeftIcon />
-                      </button>
-                      <span className="mono-num">
-                        {safeIdx + 1} / {notes.length}
-                      </span>
-                      <button
-                        type="button"
-                        className="viewer-nav-btn viewer-nav-btn--light"
-                        aria-label="Next note"
-                        onClick={() => setNoteIndex((i) => (i + 1) % notes.length)}
+                      </GlassButton>
+                    )}
+
+                    <div className="photo-dots-row" role="tablist" aria-label="Select photo">
+                      {photos.map((item, idx) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={idx === safePhotoIndex}
+                          aria-label={`Photo ${idx + 1} of ${photos.length}`}
+                          className={`photo-dot-btn ${idx === safePhotoIndex ? "is-active" : ""}`}
+                          onClick={() => setActivePhotoIndex(idx)}
+                        />
+                      ))}
+                    </div>
+
+                    <span className="mono-num photo-count-label">
+                      {safePhotoIndex + 1} / {photos.length}
+                    </span>
+
+                    {photos.length > 1 && (
+                      <GlassButton
+                        size="sm"
+                        material="tinted"
+                        className="aspect-square !px-0 border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                        aria-label="Next photo"
+                        onClick={() => stepPhoto(1)}
                       >
                         <ChevronRightIcon />
-                      </button>
-                    </div>
-                  )}
-                </>
-              );
-            })()
-          )}
-        </article>
-      )}
+                      </GlassButton>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        )}
 
-      {/* CHAMBER 03: Archival 2027 Wish Folder / Folio Reveal */}
-      {activeChamber === 3 && (
-        <div className="wish-folio-perspective">
-          <article className="wish-folio-card">
-            <div className="wish-folio-cover-leaf" aria-hidden="true" />
-            <header className="wish-folio-header">
-              <div className="wish-folio-emblem-row">
-                <span className="wish-folio-star-mark">
-                  <HorologicalStarIcon />
-                </span>
-                <span className="wish-folio-year">2027</span>
-              </div>
-              <span className="archival-kicker">CHAMBER 03 · WISH FOLIO</span>
-            </header>
-
-            {wishes.length === 0 ? (
-              <div className="wish-folio-empty">
-                <p className="stone-copy">
-                  {stageContent.emptyLabels?.wishes ??
-                    "No wishes were inscribed in Chamber 03 before midnight."}
+        {/* CHAMBER 02: Warm Bone-Paper Letter Sheet */}
+        {activeChamber === 2 && (
+          <article className="note-sheet-card">
+            {notes.length === 0 ? (
+              <div className="note-sheet-empty">
+                <span className="archival-kicker">CHAMBER 02 · SEALED NOTE</span>
+                <p className="note-empty-copy">
+                  {stageContent.emptyLabels?.notes ??
+                    "No notes were sealed in Chamber 02 before midnight."}
                 </p>
               </div>
             ) : (
               (() => {
-                const safeIdx = wishIndex % wishes.length;
-                const current = wishes[safeIdx];
+                const safeIdx = noteIndex % notes.length;
+                const current = notes[safeIdx];
                 return (
                   <>
-                    <div className="wish-folio-scroll">
-                      <blockquote className="wish-folio-quote">
-                        &ldquo;{current.wishText}&rdquo;
-                      </blockquote>
-                      <div className="wish-folio-footer-meta">
-                        <span className="wish-folio-author">— {current.contributorName}</span>
-                        <span className="wish-folio-tone-badge">
-                          {STAR_TONE_LABELS[current.starTone] ?? "Amber Core"}
+                    <header className="note-sheet-header">
+                      <div className="note-sheet-crest">
+                        <span className="note-crest-mark">
+                          <WaxCrestIcon />
                         </span>
+                        <div>
+                          <span className="note-sheet-kicker">CHAMBER 02 · UNSEALED NOTE</span>
+                          <span className="mono-num note-sheet-date">{current.dateLabel}</span>
+                        </div>
                       </div>
+                    </header>
+
+                    <div className="note-sheet-scroll">
+                      <p className="note-sheet-body">{current.message}</p>
+                      <footer className="note-sheet-signature">
+                        <span>— {current.contributorName}</span>
+                      </footer>
                     </div>
 
-                    {wishes.length > 1 && (
+                    {notes.length > 1 && (
                       <div className="overlay-pager-bar">
                         <button
                           type="button"
-                          className="viewer-nav-btn"
-                          aria-label="Previous wish"
+                          className="viewer-nav-btn viewer-nav-btn--light"
+                          aria-label="Previous note"
                           onClick={() =>
-                            setWishIndex((i) => (i - 1 + wishes.length) % wishes.length)
+                            setNoteIndex((i) => (i - 1 + notes.length) % notes.length)
                           }
                         >
                           <ChevronLeftIcon />
                         </button>
                         <span className="mono-num">
-                          {safeIdx + 1} / {wishes.length}
+                          {safeIdx + 1} / {notes.length}
                         </span>
                         <button
                           type="button"
-                          className="viewer-nav-btn"
-                          aria-label="Next wish"
-                          onClick={() => setWishIndex((i) => (i + 1) % wishes.length)}
+                          className="viewer-nav-btn viewer-nav-btn--light"
+                          aria-label="Next note"
+                          onClick={() => setNoteIndex((i) => (i + 1) % notes.length)}
                         >
                           <ChevronRightIcon />
                         </button>
@@ -586,8 +524,83 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
               })()
             )}
           </article>
-        </div>
-      )}
-    </div>
+        )}
+
+        {/* CHAMBER 03: Archival 2027 Wish Folder / Folio Reveal */}
+        {activeChamber === 3 && (
+          <div className="wish-folio-perspective">
+            <article className="wish-folio-card glass-sheet">
+              <div className="wish-folio-cover-leaf" aria-hidden="true" />
+              <header className="wish-folio-header">
+                <div className="wish-folio-emblem-row">
+                  <span className="wish-folio-star-mark">
+                    <HorologicalStarIcon />
+                  </span>
+                  <span className="wish-folio-year">2027</span>
+                </div>
+                <span className="archival-kicker">CHAMBER 03 · WISH FOLIO</span>
+              </header>
+
+              {wishes.length === 0 ? (
+                <div className="wish-folio-empty">
+                  <p className="stone-copy">
+                    {stageContent.emptyLabels?.wishes ??
+                      "No wishes were inscribed in Chamber 03 before midnight."}
+                  </p>
+                </div>
+              ) : (
+                (() => {
+                  const safeIdx = wishIndex % wishes.length;
+                  const current = wishes[safeIdx];
+                  return (
+                    <>
+                      <div className="wish-folio-scroll">
+                        <blockquote className="wish-folio-quote">
+                          &ldquo;{current.wishText}&rdquo;
+                        </blockquote>
+                        <div className="wish-folio-footer-meta">
+                          <span className="wish-folio-author">— {current.contributorName}</span>
+                          <span className="wish-folio-tone-badge">
+                            {STAR_TONE_LABELS[current.starTone] ?? "Amber Core"}
+                          </span>
+                        </div>
+                      </div>
+
+                      {wishes.length > 1 && (
+                        <div className="overlay-pager-bar">
+                          <GlassButton
+                            size="sm"
+                            material="tinted"
+                            className="aspect-square !px-0 border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                            aria-label="Previous wish"
+                            onClick={() =>
+                              setWishIndex((i) => (i - 1 + wishes.length) % wishes.length)
+                            }
+                          >
+                            <ChevronLeftIcon />
+                          </GlassButton>
+                          <span className="mono-num">
+                            {safeIdx + 1} / {wishes.length}
+                          </span>
+                          <GlassButton
+                            size="sm"
+                            material="tinted"
+                            className="aspect-square !px-0 border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                            aria-label="Next wish"
+                            onClick={() => setWishIndex((i) => (i + 1) % wishes.length)}
+                          >
+                            <ChevronRightIcon />
+                          </GlassButton>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()
+              )}
+            </article>
+          </div>
+        )}
+      </div>
+    </GlassSurfaceProvider>
   );
 }

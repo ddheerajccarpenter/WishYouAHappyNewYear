@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Ban,
@@ -12,6 +12,8 @@ import {
   Save,
   Unlock,
 } from "lucide-react";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
+import { GlassSurfaceProvider } from "@/components/liquid-glass/glass-surface";
 import { CANONICAL_URL, LIMITS } from "../../shared/constants";
 import type { OwnerCapsuleResponse } from "../../shared/contracts";
 import { DEFAULT_CUSTOMIZATION, type CapsuleCustomization } from "../../shared/customization";
@@ -27,6 +29,11 @@ import {
   updateOwnerCapsule,
 } from "../lib/api";
 import { downloadInvitationCard, downloadRecoveryCard } from "../lib/cards";
+import {
+  DANGER_SMOKED_GLASS,
+  PRIMARY_VERMILION_GLASS,
+  SECONDARY_SMOKED_GLASS,
+} from "../lib/glassProps";
 import { useThreeStage } from "../three/ThreeStageProvider";
 import { CapsuleCustomizer } from "./CapsuleCustomizer";
 import { UnlockedCollectionViewer } from "./ContributionFlows";
@@ -243,240 +250,268 @@ export function ManageCapsuleDrawer({
       }
       onClose={onClose}
     >
-      {checkingSession ? (
-        <div className="archival-stack" aria-busy="true">
-          <div className="skeleton-line short" />
-          <div className="skeleton-line title" />
-          <div className="skeleton-line" />
-        </div>
-      ) : !ownerData || !draftCustomization ? (
-        <form onSubmit={handleRecoverSubmit} className="archival-stack">
-          <label className="archival-field">
-            <span>Owner Recovery Key</span>
-            <input
-              type="text"
-              value={recoveryInput}
-              onChange={(e) => setRecoveryInput(e.target.value)}
-              placeholder="NY27-XXXX-XXXX-XXXX"
-              autoComplete="off"
-              spellCheck={false}
-              autoFocus
-            />
-          </label>
-
-          {authError && (
-            <p className="form-error" role="alert">
-              {authError}
-            </p>
-          )}
-
-          <div className="modal-actions">
-            <button type="button" className="btn-hairline" onClick={onClose}>
-              Cancel
-            </button>
-            <button type="submit" className="btn-bone" disabled={submittingAuth}>
-              {submittingAuth ? "Verifying..." : "Open Owner Controls →"}
-            </button>
+      <GlassSurfaceProvider surface="hybrid">
+        {checkingSession ? (
+          <div className="archival-stack" aria-busy="true">
+            <div className="skeleton-line short" />
+            <div className="skeleton-line title" />
+            <div className="skeleton-line" />
           </div>
-        </form>
-      ) : (
-        <div className="archival-stack">
-          <div className="header-actions-row">
-            <CountdownDisplay
-              unlockAt={ownerData.capsule.unlockAt}
-              serverTimeMs={ownerData.capsule.serverTimeMs}
-              variant="compact"
-            />
-            <div className="credential-actions">
-              <Link to={`/c/${ownerData.shareToken}`} className="btn-hairline btn-sm" onClick={onClose}>
-                View Invite
-              </Link>
-              <button type="button" className="btn-hairline btn-sm" onClick={handleLogout}>
-                <LogOut size={13} strokeWidth={1.5} />
-                <span>Sign Out</span>
-              </button>
-            </div>
-          </div>
+        ) : !ownerData || !draftCustomization ? (
+          <form onSubmit={handleRecoverSubmit} className="archival-stack">
+            <label className="archival-field">
+              <span>Owner Recovery Key</span>
+              <input
+                type="text"
+                className="glass-input"
+                value={recoveryInput}
+                onChange={(e) => setRecoveryInput(e.target.value)}
+                placeholder="NY27-XXXX-XXXX-XXXX"
+                autoComplete="off"
+                spellCheck={false}
+                autoFocus
+              />
+            </label>
 
-          {saveBanner && (
-            <div className="archival-banner-ok" role="status">
-              <Check size={15} strokeWidth={1.6} />
-              <span>{saveBanner}</span>
-            </div>
-          )}
-          {actionError && <StatusNotice tone="error" title="Action error" message={actionError} />}
+            {authError && (
+              <p className="form-error" role="alert">
+                {authError}
+              </p>
+            )}
 
-          <div className="telemetry-grid">
-            <div className="telemetry-cell">
-              <span>STATUS</span>
-              <strong>
-                {ownerData.capsule.isUnlocked ? (
-                  <span className="inline-status is-unlocked">
-                    <Unlock size={13} strokeWidth={1.5} /> Unlocked
-                  </span>
-                ) : (
-                  <span className="inline-status">
-                    <Lock size={13} strokeWidth={1.5} /> Sealed
-                  </span>
-                )}
-              </strong>
-            </div>
-            <div className="telemetry-cell">
-              <span>01 · PHOTOS</span>
-              <strong className="mono-num">{ownerData.capsule.counts.photos}</strong>
-            </div>
-            <div className="telemetry-cell">
-              <span>02 · NOTES</span>
-              <strong className="mono-num">{ownerData.capsule.counts.mysteryBoxes}</strong>
-            </div>
-            <div className="telemetry-cell">
-              <span>03 · WISHES</span>
-              <strong className="mono-num">{ownerData.capsule.counts.wishes}</strong>
-            </div>
-          </div>
-
-          <section className="archival-card">
-            <div className="credential-head">
-              <span className="archival-kicker">INVITATION LINK</span>
-              <span className={ownerData.shareStatus === "active" ? "badge-archival" : "badge-vermilion"}>
-                {ownerData.shareStatus === "active" ? "ACTIVE" : "REVOKED"}
-              </span>
-            </div>
-            <div className="credential-value">{shareUrl}</div>
-            <div className="credential-actions">
-              <button
-                type="button"
-                className="btn-hairline btn-sm"
-                disabled={ownerData.shareStatus !== "active"}
-                onClick={async () => {
-                  await navigator.clipboard.writeText(shareUrl);
-                  setCopiedInvite(true);
-                  window.setTimeout(() => setCopiedInvite(false), 1800);
-                }}
+            <div className="modal-actions">
+              <GlassButton size="md" {...SECONDARY_SMOKED_GLASS} onClick={onClose}>
+                Cancel
+              </GlassButton>
+              <GlassButton
+                type="submit"
+                size="md"
+                {...PRIMARY_VERMILION_GLASS}
+                disabled={submittingAuth}
               >
-                <Copy size={13} strokeWidth={1.5} />
-                <span>{copiedInvite ? "Copied" : "Copy Link"}</span>
-              </button>
-              <button
-                type="button"
-                className="btn-hairline btn-sm"
-                onClick={() =>
-                  downloadInvitationCard({
-                    recipientName: ownerData.capsule.recipientName,
-                    creatorName: ownerData.capsule.creatorName,
-                    greetingMessage: ownerData.capsule.greetingMessage,
-                    invitationUrl: canonicalShareUrl,
-                  })
-                }
-              >
-                <Download size={13} strokeWidth={1.5} />
-                <span>Invite PNG</span>
-              </button>
-              {lastVerifiedCode && (
-                <button
-                  type="button"
-                  className="btn-hairline btn-sm"
+                {submittingAuth ? "Verifying..." : "Open Owner Controls →"}
+              </GlassButton>
+            </div>
+          </form>
+        ) : (
+          <div className="archival-stack">
+            <div className="header-actions-row">
+              <CountdownDisplay
+                unlockAt={ownerData.capsule.unlockAt}
+                serverTimeMs={ownerData.capsule.serverTimeMs}
+                variant="compact"
+              />
+              <div className="credential-actions">
+                <GlassButton asChild size="sm" {...SECONDARY_SMOKED_GLASS}>
+                  <Link to={`/c/${ownerData.shareToken}`} onClick={onClose}>
+                    View Invite
+                  </Link>
+                </GlassButton>
+                <GlassButton size="sm" {...SECONDARY_SMOKED_GLASS} onClick={handleLogout}>
+                  <LogOut size={13} strokeWidth={1.5} />
+                  <span>Sign Out</span>
+                </GlassButton>
+              </div>
+            </div>
+
+            {saveBanner && (
+              <div className="archival-banner-ok" role="status">
+                <Check size={15} strokeWidth={1.6} />
+                <span>{saveBanner}</span>
+              </div>
+            )}
+            {actionError && <StatusNotice tone="error" title="Action error" message={actionError} />}
+
+            <div className="telemetry-grid">
+              <div className="telemetry-cell">
+                <span>STATUS</span>
+                <strong>
+                  {ownerData.capsule.isUnlocked ? (
+                    <span className="inline-status is-unlocked">
+                      <Unlock size={13} strokeWidth={1.5} /> Unlocked
+                    </span>
+                  ) : (
+                    <span className="inline-status">
+                      <Lock size={13} strokeWidth={1.5} /> Sealed
+                    </span>
+                  )}
+                </strong>
+              </div>
+              <div className="telemetry-cell">
+                <span>01 · PHOTOS</span>
+                <strong className="mono-num">{ownerData.capsule.counts.photos}</strong>
+              </div>
+              <div className="telemetry-cell">
+                <span>02 · NOTES</span>
+                <strong className="mono-num">{ownerData.capsule.counts.mysteryBoxes}</strong>
+              </div>
+              <div className="telemetry-cell">
+                <span>03 · WISHES</span>
+                <strong className="mono-num">{ownerData.capsule.counts.wishes}</strong>
+              </div>
+            </div>
+
+            <section className="archival-card">
+              <div className="credential-head">
+                <span className="archival-kicker">INVITATION LINK</span>
+                <span className={ownerData.shareStatus === "active" ? "badge-archival" : "badge-vermilion"}>
+                  {ownerData.shareStatus === "active" ? "ACTIVE" : "REVOKED"}
+                </span>
+              </div>
+              <div className="credential-value">{shareUrl}</div>
+              <div className="credential-actions">
+                <GlassButton
+                  size="sm"
+                  material="tinted"
+                  className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                  disabled={ownerData.shareStatus !== "active"}
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(shareUrl);
+                    setCopiedInvite(true);
+                    window.setTimeout(() => setCopiedInvite(false), 1800);
+                  }}
+                >
+                  <Copy size={13} strokeWidth={1.5} />
+                  <span>{copiedInvite ? "Copied" : "Copy Link"}</span>
+                </GlassButton>
+                <GlassButton
+                  size="sm"
+                  material="tinted"
+                  className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
                   onClick={() =>
-                    downloadRecoveryCard({
-                      capsuleId: ownerData.capsule.id,
+                    downloadInvitationCard({
                       recipientName: ownerData.capsule.recipientName,
-                      recoveryCode: lastVerifiedCode,
+                      creatorName: ownerData.capsule.creatorName,
+                      greetingMessage: ownerData.capsule.greetingMessage,
                       invitationUrl: canonicalShareUrl,
                     })
                   }
                 >
                   <Download size={13} strokeWidth={1.5} />
-                  <span>Recovery PNG</span>
-                </button>
-              )}
-              {ownerData.shareStatus === "active" ? (
-                <>
-                  <button type="button" className="btn-hairline btn-sm" onClick={handleRotateLink}>
-                    <RefreshCw size={13} strokeWidth={1.5} />
-                    <span>Rotate</span>
-                  </button>
-                  <button type="button" className="btn-danger-outline btn-sm" onClick={handleRevokeLink}>
-                    <Ban size={13} strokeWidth={1.5} />
-                    <span>Revoke</span>
-                  </button>
-                </>
-              ) : (
-                <button type="button" className="btn-bone btn-sm" onClick={handleRestoreLink}>
-                  <RotateCcw size={13} strokeWidth={1.5} />
-                  <span>Restore Link</span>
-                </button>
-              )}
-            </div>
-            {ownerData.shareStatus === "active" && (
-              <InviteQrCard
-                invitationUrl={canonicalShareUrl}
-                recipientName={ownerData.capsule.recipientName}
-              />
-            )}
-          </section>
-
-          <section className="archival-card">
-            <div className="section-heading-row">
-              <span className="archival-kicker">EDITION &amp; HARDWARE</span>
-              <button
-                type="button"
-                className="btn-bone btn-sm"
-                disabled={saving}
-                onClick={handleSaveSettings}
-              >
-                <Save size={13} strokeWidth={1.5} />
-                <span>{saving ? "Saving..." : "Save Changes"}</span>
-              </button>
-            </div>
-
-            <div className="archival-stack">
-              <label className="archival-field">
-                <span>Recipient Name</span>
-                <input
-                  type="text"
-                  maxLength={LIMITS.MAX_NAME_CHARS}
-                  value={draftRecipient}
-                  onChange={(e) => setDraftRecipient(e.target.value)}
-                />
-              </label>
-
-              <label className="archival-field">
-                <span>Opening Greeting</span>
-                <textarea
-                  rows={3}
-                  maxLength={LIMITS.MAX_GREETING_CHARS}
-                  value={draftGreeting}
-                  onChange={(e) => setDraftGreeting(e.target.value)}
-                />
-              </label>
-
-              <CapsuleCustomizer value={draftCustomization} onChange={setDraftCustomization} />
-            </div>
-          </section>
-
-          <section className="archival-card">
-            <span className="archival-kicker">
-              {ownerData.capsule.isUnlocked ? "UNLOCKED ARCHIVE" : "SEALED UNTIL MIDNIGHT IST"}
-            </span>
-            {ownerData.capsule.isUnlocked && ownerData.collection ? (
-              <UnlockedCollectionViewer
-                collection={ownerData.collection}
-                memoryPresentation={ownerData.capsule.customization.memoryPresentation}
-                isOwner
-                onDeleteContribution={handleDeleteContribution}
-              />
-            ) : (
-              <div className="sealed-vault-notice">
-                <Lock size={16} strokeWidth={1.5} />
-                <p>
-                  {ownerData.capsule.counts.contributors} contributor(s) have sealed items so far.
-                  Chambers unseal on January 1, 2027, 00:00 IST.
-                </p>
+                  <span>Invite PNG</span>
+                </GlassButton>
+                {lastVerifiedCode && (
+                  <GlassButton
+                    size="sm"
+                    material="tinted"
+                    className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                    onClick={() =>
+                      downloadRecoveryCard({
+                        capsuleId: ownerData.capsule.id,
+                        recipientName: ownerData.capsule.recipientName,
+                        recoveryCode: lastVerifiedCode,
+                        invitationUrl: canonicalShareUrl,
+                      })
+                    }
+                  >
+                    <Download size={13} strokeWidth={1.5} />
+                    <span>Recovery PNG</span>
+                  </GlassButton>
+                )}
+                {ownerData.shareStatus === "active" ? (
+                  <>
+                    <GlassButton
+                      size="sm"
+                      material="tinted"
+                      className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                      onClick={handleRotateLink}
+                    >
+                      <RefreshCw size={13} strokeWidth={1.5} />
+                      <span>Rotate</span>
+                    </GlassButton>
+                    <GlassButton
+                      size="sm"
+                      {...DANGER_SMOKED_GLASS}
+                      onClick={handleRevokeLink}
+                    >
+                      <Ban size={13} strokeWidth={1.5} />
+                      <span>Revoke</span>
+                    </GlassButton>
+                  </>
+                ) : (
+                  <GlassButton
+                    size="sm"
+                    {...PRIMARY_VERMILION_GLASS}
+                    onClick={handleRestoreLink}
+                  >
+                    <RotateCcw size={13} strokeWidth={1.5} />
+                    <span>Restore Link</span>
+                  </GlassButton>
+                )}
               </div>
-            )}
-          </section>
-        </div>
-      )}
+              {ownerData.shareStatus === "active" && (
+                <InviteQrCard
+                  invitationUrl={canonicalShareUrl}
+                  recipientName={ownerData.capsule.recipientName}
+                />
+              )}
+            </section>
+
+            <section className="archival-card">
+              <div className="section-heading-row">
+                <span className="archival-kicker">EDITION &amp; HARDWARE</span>
+                <GlassButton
+                  size="sm"
+                  {...PRIMARY_VERMILION_GLASS}
+                  disabled={saving}
+                  onClick={handleSaveSettings}
+                >
+                  <Save size={13} strokeWidth={1.5} />
+                  <span>{saving ? "Saving..." : "Save"}</span>
+                </GlassButton>
+              </div>
+
+              <div className="archival-stack">
+                <label className="archival-field">
+                  <span>Recipient Name</span>
+                  <input
+                    type="text"
+                    className="glass-input"
+                    maxLength={LIMITS.MAX_NAME_CHARS}
+                    value={draftRecipient}
+                    onChange={(e) => setDraftRecipient(e.target.value)}
+                  />
+                </label>
+
+                <label className="archival-field">
+                  <span>Opening Greeting</span>
+                  <textarea
+                    rows={3}
+                    className="glass-input"
+                    maxLength={LIMITS.MAX_GREETING_CHARS}
+                    value={draftGreeting}
+                    onChange={(e) => setDraftGreeting(e.target.value)}
+                  />
+                </label>
+
+                <CapsuleCustomizer value={draftCustomization} onChange={setDraftCustomization} />
+              </div>
+            </section>
+
+            <section className="archival-card">
+              <span className="archival-kicker">
+                {ownerData.capsule.isUnlocked ? "UNLOCKED ARCHIVE" : "SEALED UNTIL MIDNIGHT IST"}
+              </span>
+              {ownerData.capsule.isUnlocked && ownerData.collection ? (
+                <UnlockedCollectionViewer
+                  collection={ownerData.collection}
+                  memoryPresentation={ownerData.capsule.customization.memoryPresentation}
+                  isOwner
+                  onDeleteContribution={handleDeleteContribution}
+                />
+              ) : (
+                <div className="sealed-vault-notice">
+                  <Lock size={16} strokeWidth={1.5} />
+                  <p>
+                    {ownerData.capsule.counts.contributors} contributor(s) have sealed items so far.
+                    Chambers unseal on January 1, 2027, 00:00 IST.
+                  </p>
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+      </GlassSurfaceProvider>
     </StudioDrawer>
   );
 }

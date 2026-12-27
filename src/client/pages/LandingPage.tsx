@@ -117,6 +117,7 @@ export function LandingPage({
         primaryLabel="Seal"
         sealResetKey={sealResetKey}
         hideControls={activeDrawer !== null}
+        dimmed={accessOpen}
       />
 
       <ChamberOverlays disabled={activeDrawer !== null || accessOpen} />

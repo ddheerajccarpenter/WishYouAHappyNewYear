@@ -7,6 +7,10 @@ import {
   Replace,
   Trash2,
 } from "lucide-react";
+import { Checkbox } from "@/components/liquid-glass/controls/Checkbox";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
+import { GlassSurfaceProvider } from "@/components/liquid-glass/glass-surface";
+import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
 import { LIMITS } from "../../shared/constants";
 import type {
   ContributionCounts,
@@ -25,6 +29,7 @@ import {
   submitMysteryBox,
   submitWish,
 } from "../lib/api";
+import { PRIMARY_VERMILION_GLASS, SECONDARY_SMOKED_GLASS } from "../lib/glassProps";
 import { useThreeStage } from "../three/ThreeStageProvider";
 import { AccessibleModal } from "./MotionPrimitives";
 
@@ -34,6 +39,18 @@ interface StagedPhoto {
   previewUrl: string;
   caption: string;
 }
+
+const ENVELOPE_PILLS = [
+  { key: "obsidian-folio", label: "Obsidian Folio", swatch: "#1A1D24" },
+  { key: "ivory-wax", label: "Bone Paper", swatch: "#EAE6DC" },
+  { key: "gold-seal", label: "Brass Seal", swatch: "#C6A46C" },
+] as const;
+
+const WISH_TONE_PILLS = [
+  { key: "champagne-gold", label: "Amber Core", swatch: "#E5AF67" },
+  { key: "warm-ivory", label: "Bone Paper", swatch: "#EAE6DC" },
+  { key: "pale-silver", label: "Titanium Mist", swatch: "#C7C4BC" },
+] as const;
 
 export function MemoryContributionModal({
   isOpen,
@@ -187,178 +204,195 @@ export function MemoryContributionModal({
       isOpen={isOpen}
       title={`01 · Memory Slide for ${recipientName}`}
       onClose={resetAndClose}
-      maxWidth="640px"
+      maxWidth="620px"
     >
-      {successCounts ? (
-        <div className="confirmation-panel">
-          <div className="confirmation-badge">
-            <Check size={18} strokeWidth={1.6} />
-          </div>
-          <h3>Mounted inside Chamber 01</h3>
-          <p className="stone-copy">
-            Your 2026 photographs stay privately sealed until January 1, 2027, 00:00 IST.
-          </p>
-          <button type="button" className="btn-bone" onClick={resetAndClose}>
-            Return to Capsule
-          </button>
-        </div>
-      ) : (
-        <form onSubmit={handleSubmit} className="archival-stack">
-          <p className="stone-copy">
-            Mount up to two 2026 photographs onto the upper slide. Images remain hidden until
-            midnight IST.
-          </p>
-
-          <div className="field-row-2">
-            <label className="archival-field">
-              <span>Your Name</span>
-              <input
-                type="text"
-                disabled={isAnonymous}
-                maxLength={LIMITS.MAX_NAME_CHARS}
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder={isAnonymous ? "A Friend" : "How they know you"}
-              />
-            </label>
-            <label className="archival-field">
-              <span>Date (Optional)</span>
-              <input
-                type="date"
-                value={memoryDate}
-                onChange={(e) => setMemoryDate(e.target.value)}
-              />
-            </label>
-          </div>
-
-          <label className="toggle-row">
-            <input
-              type="checkbox"
-              checked={isAnonymous}
-              onChange={(e) => setIsAnonymous(e.target.checked)}
-            />
-            <span>Sign anonymously as &ldquo;A Friend&rdquo;</span>
-          </label>
-
-          {photos.length < LIMITS.MAX_MEMORY_PHOTOS && (
-            <div
-              className={`archival-dropzone ${isDragging ? "is-dragging" : ""}`}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setIsDragging(true);
-              }}
-              onDragLeave={() => setIsDragging(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setIsDragging(false);
-                addFiles(e.dataTransfer.files);
-              }}
-            >
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                multiple
-                className="sr-only"
-                onChange={(e) => {
-                  addFiles(e.target.files);
-                  e.target.value = "";
-                }}
-              />
-              <ImagePlus size={20} strokeWidth={1.5} />
-              <span className="stone-copy">
-                Drop up to {LIMITS.MAX_MEMORY_PHOTOS - photos.length} photograph(s) · JPEG, PNG,
-                WebP (max 8 MB)
-              </span>
-              <button
-                type="button"
-                className="btn-hairline btn-sm"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                Select Photographs
-              </button>
+      <GlassSurfaceProvider surface="hybrid">
+        {successCounts ? (
+          <div className="confirmation-panel">
+            <div className="confirmation-badge">
+              <Check size={18} strokeWidth={1.6} />
             </div>
-          )}
-
-          <input
-            ref={replaceInputRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            className="sr-only"
-            onChange={(e) => {
-              const id = replaceTargetIdRef.current;
-              if (id) replacePhoto(id, e.target.files?.[0]);
-              e.target.value = "";
-            }}
-          />
-
-          {photos.length > 0 && (
-            <div className="staged-photos-grid">
-              {photos.map((item, idx) => (
-                <div key={item.id} className="staged-photo-card">
-                  <div className="staged-photo-frame">
-                    <img src={item.previewUrl} alt={`Selected memory ${idx + 1}`} />
-                    <div className="staged-photo-actions">
-                      <button
-                        type="button"
-                        className="icon-pill-btn"
-                        aria-label={`Replace photo ${idx + 1}`}
-                        onClick={() => {
-                          replaceTargetIdRef.current = item.id;
-                          replaceInputRef.current?.click();
-                        }}
-                      >
-                        <Replace size={13} strokeWidth={1.5} />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-pill-btn"
-                        aria-label={`Remove photo ${idx + 1}`}
-                        onClick={() => removePhoto(item.id)}
-                      >
-                        <Trash2 size={13} strokeWidth={1.5} />
-                      </button>
-                    </div>
-                  </div>
-                  <input
-                    type="text"
-                    maxLength={LIMITS.MAX_CAPTION_CHARS}
-                    value={item.caption}
-                    onChange={(e) =>
-                      setPhotos((prev) =>
-                        prev.map((p) => (p.id === item.id ? { ...p, caption: e.target.value } : p)),
-                      )
-                    }
-                    placeholder={`Caption for print 0${idx + 1}`}
-                  />
-                </div>
-              ))}
-            </div>
-          )}
-
-          {uploadProgress !== null && (
-            <div className="upload-progress" aria-live="polite">
-              <div className="upload-progress-bar" style={{ width: `${uploadProgress}%` }} />
-              <span>Uploading ({uploadProgress}%)</span>
-            </div>
-          )}
-
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
+            <h3>Mounted inside Chamber 01</h3>
+            <p className="stone-copy">
+              Your 2026 photographs stay privately sealed until January 1, 2027, 00:00 IST.
             </p>
-          )}
-
-          <div className="modal-actions">
-            <button type="button" className="btn-hairline" onClick={resetAndClose}>
-              Cancel
-            </button>
-            <button type="submit" className="btn-bone" disabled={uploadProgress !== null}>
-              {uploadProgress !== null ? "Sealing..." : "Mount in Chamber 01 →"}
-            </button>
+            <GlassButton size="md" {...PRIMARY_VERMILION_GLASS} onClick={resetAndClose}>
+              Return to Capsule
+            </GlassButton>
           </div>
-        </form>
-      )}
+        ) : (
+          <form onSubmit={handleSubmit} className="archival-stack">
+            <p className="stone-copy">
+              Mount up to two 2026 photographs onto the upper slide. Images remain hidden until
+              midnight IST.
+            </p>
+
+            <div className="field-row-2">
+              <label className="archival-field">
+                <span>Your Name</span>
+                <input
+                  type="text"
+                  className="glass-input"
+                  disabled={isAnonymous}
+                  maxLength={LIMITS.MAX_NAME_CHARS}
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  placeholder={isAnonymous ? "A Friend" : "How they know you"}
+                />
+              </label>
+              <label className="archival-field">
+                <span>Date (Optional)</span>
+                <input
+                  type="date"
+                  className="glass-input"
+                  value={memoryDate}
+                  onChange={(e) => setMemoryDate(e.target.value)}
+                />
+              </label>
+            </div>
+
+            <div className="py-0.5">
+              <Checkbox
+                size="sm"
+                theme="dark"
+                color="#D95D39"
+                checked={isAnonymous}
+                onChange={setIsAnonymous}
+                label='Sign anonymously as "A Friend"'
+              />
+            </div>
+
+            {photos.length < LIMITS.MAX_MEMORY_PHOTOS && (
+              <div
+                className={`archival-dropzone ${isDragging ? "is-dragging" : ""}`}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragging(true);
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDragging(false);
+                  addFiles(e.dataTransfer.files);
+                }}
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  className="sr-only"
+                  onChange={(e) => {
+                    addFiles(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+                <div className="dropzone-icon-ring">
+                  <ImagePlus size={18} strokeWidth={1.5} />
+                </div>
+                <span className="stone-copy">
+                  Drop up to {LIMITS.MAX_MEMORY_PHOTOS - photos.length} photograph(s) · JPEG, PNG,
+                  WebP (max 8 MB)
+                </span>
+                <GlassButton
+                  size="sm"
+                  material="tinted"
+                  className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  Select Photographs
+                </GlassButton>
+              </div>
+            )}
+
+            <input
+              ref={replaceInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="sr-only"
+              onChange={(e) => {
+                const id = replaceTargetIdRef.current;
+                if (id) replacePhoto(id, e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+
+            {photos.length > 0 && (
+              <div className="staged-photos-grid">
+                {photos.map((item, idx) => (
+                  <div key={item.id} className="staged-photo-card">
+                    <div className="staged-photo-frame">
+                      <img src={item.previewUrl} alt={`Selected memory ${idx + 1}`} />
+                      <div className="staged-photo-actions">
+                        <GlassButton
+                          size="sm"
+                          material="tinted"
+                          className="aspect-square !px-0 border border-white/[0.18] bg-[#0B0D12]/82 text-[#F1EFEA]"
+                          aria-label={`Replace photo ${idx + 1}`}
+                          onClick={() => {
+                            replaceTargetIdRef.current = item.id;
+                            replaceInputRef.current?.click();
+                          }}
+                        >
+                          <Replace size={13} strokeWidth={1.5} />
+                        </GlassButton>
+                        <GlassButton
+                          size="sm"
+                          material="tinted"
+                          className="aspect-square !px-0 border border-white/[0.18] bg-[#0B0D12]/82 text-[#F1EFEA]"
+                          aria-label={`Remove photo ${idx + 1}`}
+                          onClick={() => removePhoto(item.id)}
+                        >
+                          <Trash2 size={13} strokeWidth={1.5} />
+                        </GlassButton>
+                      </div>
+                    </div>
+                    <input
+                      type="text"
+                      className="glass-input"
+                      maxLength={LIMITS.MAX_CAPTION_CHARS}
+                      value={item.caption}
+                      onChange={(e) =>
+                        setPhotos((prev) =>
+                          prev.map((p) => (p.id === item.id ? { ...p, caption: e.target.value } : p)),
+                        )
+                      }
+                      placeholder={`Caption for print 0${idx + 1}`}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {uploadProgress !== null && (
+              <div className="upload-progress" aria-live="polite">
+                <div className="upload-progress-bar" style={{ width: `${uploadProgress}%` }} />
+                <span>Uploading ({uploadProgress}%)</span>
+              </div>
+            )}
+
+            {error && (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            )}
+
+            <div className="modal-actions">
+              <GlassButton size="md" {...SECONDARY_SMOKED_GLASS} onClick={resetAndClose}>
+                Cancel
+              </GlassButton>
+              <GlassButton
+                type="submit"
+                size="md"
+                {...PRIMARY_VERMILION_GLASS}
+                disabled={uploadProgress !== null}
+              >
+                {uploadProgress !== null ? "Sealing..." : "Mount in Chamber 01 →"}
+              </GlassButton>
+            </div>
+          </form>
+        )}
+      </GlassSurfaceProvider>
     </AccessibleModal>
   );
 }
@@ -439,99 +473,114 @@ export function MysteryBoxModal({
       title={`02 · Sealed Note for ${recipientName}`}
       onClose={resetAndClose}
     >
-      {sealed ? (
-        <div className="confirmation-panel">
-          <div className="confirmation-badge is-vermilion">
-            <Lock size={18} strokeWidth={1.6} />
-          </div>
-          <h3>Wax-Sealed in Chamber 02</h3>
-          <p className="stone-copy">
-            Your note stays private inside {recipientName}&apos;s capsule until midnight on Jan 1,
-            2027.
-          </p>
-          <button type="button" className="btn-bone" onClick={resetAndClose}>
-            Done
-          </button>
-        </div>
-      ) : (
-        <form onSubmit={handleSubmit} className="archival-stack">
-          <div className={`mystery-envelope-preview style-${envelopeStyle}`}>
-            <span className="badge-vermilion">WAX SEAL 2027</span>
-            <span>Sealed folio · Unlocks at midnight IST</span>
-          </div>
-
-          <div className="segmented-row">
-            {(
-              [
-                ["obsidian-folio", "Obsidian Folio"],
-                ["ivory-wax", "Bone Paper"],
-                ["gold-seal", "Brass Seal"],
-              ] as const
-            ).map(([styleKey, label]) => (
-              <button
-                key={styleKey}
-                type="button"
-                className={`segmented-btn ${envelopeStyle === styleKey ? "is-selected" : ""}`}
-                onClick={() => setEnvelopeStyle(styleKey)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <label className="archival-field">
-            <span>Your Name</span>
-            <input
-              type="text"
-              disabled={isAnonymous}
-              maxLength={LIMITS.MAX_NAME_CHARS}
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              placeholder={isAnonymous ? "Anonymous" : "Signed by..."}
-            />
-          </label>
-
-          <label className="toggle-row">
-            <input
-              type="checkbox"
-              checked={isAnonymous}
-              onChange={(e) => setIsAnonymous(e.target.checked)}
-            />
-            <span>Keep sender anonymous</span>
-          </label>
-
-          <label className="archival-field">
-            <div className="label-split">
-              <span>Sealed Note (Emoji Supported)</span>
-              <span className="mono-num">
-                {message.length}/{LIMITS.MAX_MYSTERY_CHARS}
-              </span>
+      <GlassSurfaceProvider surface="hybrid">
+        {sealed ? (
+          <div className="confirmation-panel">
+            <div className="confirmation-badge is-vermilion">
+              <Lock size={18} strokeWidth={1.6} />
             </div>
-            <textarea
-              rows={5}
-              maxLength={LIMITS.MAX_MYSTERY_CHARS}
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder="Write something honest, unexpected, or memorable from 2026..."
-            />
-          </label>
-
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
+            <h3>Wax-Sealed in Chamber 02</h3>
+            <p className="stone-copy">
+              Your note stays private inside {recipientName}&apos;s capsule until midnight on Jan 1,
+              2027.
             </p>
-          )}
-
-          <div className="modal-actions">
-            <button type="button" className="btn-hairline" onClick={resetAndClose}>
-              Cancel
-            </button>
-            <button type="submit" className="btn-bone" disabled={submitting}>
-              {submitting ? "Sealing..." : "Seal Chamber 02 →"}
-            </button>
+            <GlassButton size="md" {...PRIMARY_VERMILION_GLASS} onClick={resetAndClose}>
+              Done
+            </GlassButton>
           </div>
-        </form>
-      )}
+        ) : (
+          <form onSubmit={handleSubmit} className="archival-stack">
+            <div className={`mystery-envelope-preview style-${envelopeStyle}`}>
+              <span className="badge-vermilion">WAX SEAL 2027</span>
+              <span>Sealed folio · Unlocks at midnight IST</span>
+            </div>
+
+            <div className="glass-pill-row" role="radiogroup" aria-label="Envelope style">
+              {ENVELOPE_PILLS.map((item) => {
+                const active = envelopeStyle === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`glass-finish-pill ${active ? "is-selected" : ""}`}
+                    onClick={() => setEnvelopeStyle(item.key)}
+                  >
+                    <span
+                      className="glass-swatch-dot"
+                      style={{ backgroundColor: item.swatch }}
+                      aria-hidden="true"
+                    />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <label className="archival-field">
+              <span>Your Name</span>
+              <input
+                type="text"
+                className="glass-input"
+                disabled={isAnonymous}
+                maxLength={LIMITS.MAX_NAME_CHARS}
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder={isAnonymous ? "Anonymous" : "Signed by..."}
+              />
+            </label>
+
+            <div className="py-0.5">
+              <Checkbox
+                size="sm"
+                theme="dark"
+                color="#D95D39"
+                checked={isAnonymous}
+                onChange={setIsAnonymous}
+                label="Keep sender anonymous"
+              />
+            </div>
+
+            <label className="archival-field">
+              <div className="label-split">
+                <span>Sealed Note (Emoji Supported)</span>
+                <span className="mono-num">
+                  {message.length}/{LIMITS.MAX_MYSTERY_CHARS}
+                </span>
+              </div>
+              <textarea
+                rows={5}
+                className="glass-input"
+                maxLength={LIMITS.MAX_MYSTERY_CHARS}
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                placeholder="Write something honest, unexpected, or memorable from 2026..."
+              />
+            </label>
+
+            {error && (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            )}
+
+            <div className="modal-actions">
+              <GlassButton size="md" {...SECONDARY_SMOKED_GLASS} onClick={resetAndClose}>
+                Cancel
+              </GlassButton>
+              <GlassButton
+                type="submit"
+                size="md"
+                {...PRIMARY_VERMILION_GLASS}
+                disabled={submitting}
+              >
+                {submitting ? "Sealing..." : "Seal Chamber 02 →"}
+              </GlassButton>
+            </div>
+          </form>
+        )}
+      </GlassSurfaceProvider>
     </AccessibleModal>
   );
 }
@@ -614,97 +663,112 @@ export function WishJarModal({
       onClose={resetAndClose}
       maxWidth="520px"
     >
-      {placed ? (
-        <div className="confirmation-panel">
-          <div className="confirmation-badge">
-            <Check size={18} strokeWidth={1.6} />
-          </div>
-          <h3>Inscribed in Chamber 03</h3>
-          <p className="stone-copy">
-            Your 2027 wish rests inside the quartz core until midnight IST.
-          </p>
-          <button type="button" className="btn-bone" onClick={resetAndClose}>
-            Return to Capsule
-          </button>
-        </div>
-      ) : (
-        <form onSubmit={handleSubmit} className="archival-stack">
-          <p className="stone-copy">
-            Write one wish for 2027. Typing illuminates the amber micro-filament inside Chamber 03.
-          </p>
-
-          <label className="archival-field">
-            <span>Your Name</span>
-            <input
-              type="text"
-              disabled={isAnonymous}
-              maxLength={LIMITS.MAX_NAME_CHARS}
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              placeholder={isAnonymous ? "A Friend" : "Your name"}
-            />
-          </label>
-
-          <label className="toggle-row">
-            <input
-              type="checkbox"
-              checked={isAnonymous}
-              onChange={(e) => setIsAnonymous(e.target.checked)}
-            />
-            <span>Leave wish anonymously</span>
-          </label>
-
-          <div className="segmented-row">
-            {(
-              [
-                ["champagne-gold", "Amber Core"],
-                ["warm-ivory", "Bone Paper"],
-                ["pale-silver", "Titanium Mist"],
-              ] as const
-            ).map(([tone, label]) => (
-              <button
-                key={tone}
-                type="button"
-                className={`segmented-btn ${starTone === tone ? "is-selected" : ""}`}
-                onClick={() => setStarTone(tone)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <label className="archival-field">
-            <div className="label-split">
-              <span>Wish for 2027</span>
-              <span className="mono-num">
-                {wishText.length}/{LIMITS.MAX_WISH_CHARS}
-              </span>
+      <GlassSurfaceProvider surface="hybrid">
+        {placed ? (
+          <div className="confirmation-panel">
+            <div className="confirmation-badge">
+              <Check size={18} strokeWidth={1.6} />
             </div>
-            <textarea
-              rows={4}
-              maxLength={LIMITS.MAX_WISH_CHARS}
-              value={wishText}
-              onChange={(e) => setWishText(e.target.value)}
-              placeholder="One wish for the year ahead..."
-            />
-          </label>
-
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
+            <h3>Inscribed in Chamber 03</h3>
+            <p className="stone-copy">
+              Your 2027 wish rests inside the quartz core until midnight IST.
             </p>
-          )}
-
-          <div className="modal-actions">
-            <button type="button" className="btn-hairline" onClick={resetAndClose}>
-              Cancel
-            </button>
-            <button type="submit" className="btn-bone" disabled={submitting}>
-              {submitting ? "Inscribing..." : "Inscribe Wish →"}
-            </button>
+            <GlassButton size="md" {...PRIMARY_VERMILION_GLASS} onClick={resetAndClose}>
+              Return to Capsule
+            </GlassButton>
           </div>
-        </form>
-      )}
+        ) : (
+          <form onSubmit={handleSubmit} className="archival-stack">
+            <p className="stone-copy">
+              Write one wish for 2027. Typing illuminates the amber micro-filament inside Chamber 03.
+            </p>
+
+            <label className="archival-field">
+              <span>Your Name</span>
+              <input
+                type="text"
+                className="glass-input"
+                disabled={isAnonymous}
+                maxLength={LIMITS.MAX_NAME_CHARS}
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder={isAnonymous ? "A Friend" : "Your name"}
+              />
+            </label>
+
+            <div className="py-0.5">
+              <Checkbox
+                size="sm"
+                theme="dark"
+                color="#D95D39"
+                checked={isAnonymous}
+                onChange={setIsAnonymous}
+                label="Leave wish anonymously"
+              />
+            </div>
+
+            <div className="glass-pill-row" role="radiogroup" aria-label="Wish core tone">
+              {WISH_TONE_PILLS.map((item) => {
+                const active = starTone === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`glass-finish-pill ${active ? "is-selected" : ""}`}
+                    onClick={() => setStarTone(item.key)}
+                  >
+                    <span
+                      className="glass-swatch-dot"
+                      style={{ backgroundColor: item.swatch }}
+                      aria-hidden="true"
+                    />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <label className="archival-field">
+              <div className="label-split">
+                <span>Wish for 2027</span>
+                <span className="mono-num">
+                  {wishText.length}/{LIMITS.MAX_WISH_CHARS}
+                </span>
+              </div>
+              <textarea
+                rows={4}
+                className="glass-input"
+                maxLength={LIMITS.MAX_WISH_CHARS}
+                value={wishText}
+                onChange={(e) => setWishText(e.target.value)}
+                placeholder="One wish for the year ahead..."
+              />
+            </label>
+
+            {error && (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            )}
+
+            <div className="modal-actions">
+              <GlassButton size="md" {...SECONDARY_SMOKED_GLASS} onClick={resetAndClose}>
+                Cancel
+              </GlassButton>
+              <GlassButton
+                type="submit"
+                size="md"
+                {...PRIMARY_VERMILION_GLASS}
+                disabled={submitting}
+              >
+                {submitting ? "Inscribing..." : "Inscribe Wish →"}
+              </GlassButton>
+            </div>
+          </form>
+        )}
+      </GlassSurfaceProvider>
     </AccessibleModal>
   );
 }
@@ -742,34 +806,45 @@ export function UnlockedCollectionViewer({
 
   return (
     <div className="collection-viewer">
-      <div className="collection-tabs" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "memories"}
-          className={`collection-tab ${activeTab === "memories" ? "is-active" : ""}`}
-          onClick={() => setActiveTab("memories")}
-        >
-          01 · Photos ({collection.memories.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "mystery"}
-          className={`collection-tab ${activeTab === "mystery" ? "is-active" : ""}`}
-          onClick={() => setActiveTab("mystery")}
-        >
-          02 · Notes ({collection.mysteryBoxes.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "wishes"}
-          className={`collection-tab ${activeTab === "wishes" ? "is-active" : ""}`}
-          onClick={() => setActiveTab("wishes")}
-        >
-          03 · Wishes ({collection.wishes.length})
-        </button>
+      <div className="mb-4">
+        <GlassTabs
+          aria-label="Unlocked chambers"
+          value={activeTab}
+          onValueChange={setActiveTab}
+          size="md"
+          surface="hybrid"
+          className="w-full border border-white/[0.09] !bg-white/[0.04] [&>button]:flex-1"
+          highlightClassName="border border-[#F1EFEA]/25 bg-white/[0.11] text-[#F1EFEA] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+          options={[
+            {
+              value: "memories",
+              label: (
+                <span className="inline-flex items-center gap-1.5">
+                  {activeTab === "memories" && <span className="drawer-stepper-dot" aria-hidden="true" />}
+                  <span>Photos ({collection.memories.length})</span>
+                </span>
+              ),
+            },
+            {
+              value: "mystery",
+              label: (
+                <span className="inline-flex items-center gap-1.5">
+                  {activeTab === "mystery" && <span className="drawer-stepper-dot" aria-hidden="true" />}
+                  <span>Notes ({collection.mysteryBoxes.length})</span>
+                </span>
+              ),
+            },
+            {
+              value: "wishes",
+              label: (
+                <span className="inline-flex items-center gap-1.5">
+                  {activeTab === "wishes" && <span className="drawer-stepper-dot" aria-hidden="true" />}
+                  <span>Wishes ({collection.wishes.length})</span>
+                </span>
+              ),
+            },
+          ]}
+        />
       </div>
 
       {activeTab === "memories" && (
@@ -828,13 +903,13 @@ export function UnlockedCollectionViewer({
                     <div className="mystery-sealed-cover">
                       <MailOpen size={18} strokeWidth={1.5} />
                       <strong>Sealed Note · {box.contributorName}</strong>
-                      <button
-                        type="button"
-                        className="btn-bone btn-sm"
+                      <GlassButton
+                        size="sm"
+                        {...PRIMARY_VERMILION_GLASS}
                         onClick={() => handleUnsealBox(box)}
                       >
                         Break Wax Seal
-                      </button>
+                      </GlassButton>
                     </div>
                   ) : (
                     <div className="mystery-opened-content">

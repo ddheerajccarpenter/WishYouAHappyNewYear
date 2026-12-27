@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { renderSVG } from "uqr";
 import { Download } from "lucide-react";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
 
 export function InviteQrCard({
   invitationUrl,
@@ -51,10 +52,16 @@ export function InviteQrCard({
       <div className="qr-invite-meta">
         <strong>Scannable Invitation QR</strong>
         <span>Shares public invite only — zero owner credentials included.</span>
-        <button type="button" className="btn-hairline btn-sm" onClick={handleDownloadQrPng}>
+        <GlassButton
+          size="sm"
+          material="tinted"
+          surface="hybrid"
+          className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+          onClick={handleDownloadQrPng}
+        >
           <Download size={13} strokeWidth={1.5} />
           <span>Download QR (PNG)</span>
-        </button>
+        </GlassButton>
       </div>
     </div>
   );

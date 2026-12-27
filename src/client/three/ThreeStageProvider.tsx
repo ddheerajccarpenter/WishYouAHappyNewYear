@@ -7,6 +7,12 @@ import {
   type ChamberStageContent,
 } from "../lib/chamberContent";
 import {
+  detectDeviceProfile,
+  stepAdaptiveDpr,
+  triggerMicroHaptic,
+  type DeviceTier,
+} from "../lib/deviceProfile";
+import {
   PrecisionCapsuleRig,
   type ChamberIndex,
   type LiveCapsuleBindings,
@@ -22,9 +28,10 @@ export interface PerformanceMetrics {
   fps: number;
   avgFrameMs: number;
   droppedFrames: number;
-  qualityTier: "high" | "balanced" | "low";
+  qualityTier: DeviceTier;
   webglSupported: boolean;
   idlePaused?: boolean;
+  idleThrottled?: boolean;
 }
 
 export interface LockNoticeState {
@@ -104,6 +111,7 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
   const rigRef = useRef<PrecisionCapsuleRig | null>(null);
   const wakeRendererRef = useRef<(() => void) | null>(null);
   const lockTimerRef = useRef<number | null>(null);
+  const lastExplodeDetentRef = useRef<boolean>(false);
 
   const customizationRef = useRef<CapsuleCustomization>(DEFAULT_CUSTOMIZATION);
   const unlockedRef = useRef(false);
@@ -136,13 +144,18 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
   const [lightingRig, setLightingRigState] = useState<StudioLightingRigKey>("obsidian");
   const [autoOrbit, setAutoOrbitState] = useState<boolean>(true);
 
-  const [metrics, setMetrics] = useState<PerformanceMetrics>({
-    fps: 60,
-    avgFrameMs: 16.6,
-    droppedFrames: 0,
-    qualityTier: "high",
-    webglSupported,
-    idlePaused: false,
+  const [metrics, setMetrics] = useState<PerformanceMetrics>(() => {
+    const initialProfile =
+      typeof window !== "undefined" ? detectDeviceProfile() : null;
+    return {
+      fps: 60,
+      avgFrameMs: 16.6,
+      droppedFrames: 0,
+      qualityTier: initialProfile?.tier ?? "balanced",
+      webglSupported,
+      idlePaused: false,
+      idleThrottled: false,
+    };
   });
 
   const explodeRef = useRef(explodeProgress);
@@ -184,6 +197,7 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
 
   const triggerLockFeedback = useCallback((chamber: ChamberIndex, message: string) => {
     rigRef.current?.triggerLockShake(chamber);
+    triggerMicroHaptic(12);
     wakeRendererRef.current?.();
     if (lockTimerRef.current !== null) {
       window.clearTimeout(lockTimerRef.current);
@@ -211,6 +225,11 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
   const setExplodeProgress = useCallback(
     (progress: number) => {
       const clamped = Math.min(1, Math.max(0, progress));
+      const crossedDetent = clamped >= 0.15;
+      if (crossedDetent !== lastExplodeDetentRef.current) {
+        lastExplodeDetentRef.current = crossedDetent;
+        triggerMicroHaptic(8);
+      }
       explodeRef.current = clamped;
       setExplodeProgressState(clamped);
       if (clamped < 0.05 && activeChamberRef.current !== null) {
@@ -227,6 +246,7 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
   const setExploded = useCallback(
     (next: boolean) => {
       const val = next ? 1 : 0;
+      lastExplodeDetentRef.current = next;
       explodeRef.current = val;
       setExplodeProgressState(val);
       if (!next && activeChamberRef.current !== null) {
@@ -243,6 +263,9 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
   const enterChamber = useCallback(
     (chamber: ChamberIndex) => {
       dismissLockNotice();
+      if (activeChamberRef.current !== chamber) {
+        triggerMicroHaptic(8);
+      }
       activeChamberRef.current = chamber;
       setActiveChamberState(chamber);
       stageRef.current = "inside";
@@ -254,6 +277,9 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
 
   const exitToOverview = useCallback(() => {
     dismissLockNotice();
+    if (activeChamberRef.current !== null) {
+      triggerMicroHaptic(6);
+    }
     activeChamberRef.current = null;
     setActiveChamberState(null);
     stageRef.current = "overview";
@@ -282,6 +308,7 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
       return false;
     }
     dismissLockNotice();
+    triggerMicroHaptic(8);
     stageRef.current = outcome.nextStage;
     setStageState(outcome.nextStage);
     syncRigConfig();
@@ -331,6 +358,7 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     const next = RIG_ORDER[(idx + 1) % RIG_ORDER.length];
     lightingRigRef.current = next;
     setLightingRigState(next);
+    triggerMicroHaptic(6);
     syncRigConfig();
   }, [syncRigConfig]);
 
@@ -350,6 +378,7 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     stageRef.current = "overview";
     setStageState("overview");
     explodeRef.current = 0;
+    lastExplodeDetentRef.current = false;
     setExplodeProgressState(0);
     autoOrbitRef.current = true;
     setAutoOrbitState(true);
@@ -381,6 +410,7 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
   const triggerSealSequence = useCallback(() => {
     dismissLockNotice();
     explodeRef.current = 0;
+    lastExplodeDetentRef.current = false;
     activeChamberRef.current = null;
     stageRef.current = "overview";
     setExplodeProgressState(0);
@@ -413,7 +443,6 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const dprCap = Math.min(window.devicePixelRatio || 1, 1.75);
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
@@ -431,9 +460,13 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     const glCtx = renderer.getContext();
     const dbg = glCtx.getExtension("WEBGL_debug_renderer_info");
     const gpuName = dbg ? String(glCtx.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "";
-    const isSoftwareGpu = /swiftshader|llvmpipe|softpipe|microsoft basic/i.test(gpuName);
+    const profile = detectDeviceProfile({
+      gpuRenderer: gpuName,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+    });
 
-    let currentDpr = isSoftwareGpu ? 1 : dprCap;
+    let currentDpr = profile.maxDpr;
     renderer.setPixelRatio(currentDpr);
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -443,9 +476,15 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     renderer.setClearColor(0x000000, 0);
     renderer.setClearAlpha(0);
 
+    setMetrics((prev) => ({
+      ...prev,
+      qualityTier: profile.tier,
+      webglSupported: true,
+    }));
+
     const envTarget = createStudioSoftboxPMREM(renderer);
 
-    const rig = new PrecisionCapsuleRig(canvas);
+    const rig = new PrecisionCapsuleRig(canvas, profile);
     rig.scene.environment = envTarget.texture;
     rig.scene.environmentIntensity = 1.08;
     rig.applyConfig({
@@ -465,36 +504,86 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     let pointerDownX = 0;
     let pointerDownY = 0;
     let isPointerDown = false;
+    let lastHoverRaycastMs = 0;
+    let lastTouchTap = { time: 0, x: 0, y: 0 };
+
+    let cancelled = false;
+    let contextLost = false;
+    let rafId = 0;
+    let resizeRaf = 0;
+    let lastTime = performance.now();
+    let lastRenderMs = lastTime;
+    let lastActivityMs = lastTime;
+    let openedSettledSince = lastTime;
+    let frameSamples = 0;
+    let frameTimeAccum = 0;
+    let workTimeAccum = 0;
+    let droppedFrames = 0;
+    let statsTimer = lastTime;
+    let lastRingDeg = 0;
+    let wasIdleThrottled = false;
+
+    const wakeRenderer = () => {
+      const now = performance.now();
+      lastActivityMs = now;
+      openedSettledSince = now;
+      statsTimer = now;
+      frameSamples = 0;
+      frameTimeAccum = 0;
+      workTimeAccum = 0;
+      if (!cancelled && !contextLost && !document.hidden && rafId === 0) {
+        lastTime = now;
+        lastRenderMs = now;
+        setMetrics((prev) =>
+          prev.idlePaused || prev.idleThrottled
+            ? { ...prev, idlePaused: false, idleThrottled: false }
+            : prev,
+        );
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    wakeRendererRef.current = wakeRenderer;
 
     const onWindowPointerMove = (e: PointerEvent) => {
+      lastActivityMs = performance.now();
       if (stageRef.current === "opened") return;
       const nx = (e.clientX / Math.max(window.innerWidth, 1)) * 2 - 1;
       const ny = (e.clientY / Math.max(window.innerHeight, 1)) * 2 - 1;
       rig.setPointerParallax(nx, ny);
+      wakeRenderer();
     };
 
     const onPointerDown = (e: PointerEvent) => {
+      lastActivityMs = performance.now();
       if (stageRef.current === "opened") return;
       isPointerDown = true;
       pointerDownX = e.clientX;
       pointerDownY = e.clientY;
       canvas.style.cursor = "grabbing";
+      wakeRenderer();
     };
 
     const onPointerMove = (e: PointerEvent) => {
+      const now = performance.now();
+      lastActivityMs = now;
       if (isPointerDown || stageRef.current === "opened") return;
-      const { hit } = rig.raycastCapsule(e.clientX, e.clientY);
-      canvas.style.cursor = hit ? "pointer" : "grab";
+      if (now - lastHoverRaycastMs < 32) return;
+      lastHoverRaycastMs = now;
+      const hitResult = rig.raycastCapsule(e.clientX, e.clientY);
+      rig.setHoveredChamber(hitResult.chamber);
+      canvas.style.cursor = hitResult.hit ? "pointer" : "grab";
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      const now = performance.now();
+      lastActivityMs = now;
       const dist = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
       isPointerDown = false;
       if (stageRef.current === "opened") {
         canvas.style.cursor = "default";
         return;
       }
-      if (dist < 6) {
+      if (dist < 8) {
         const hitResult = rig.raycastCapsule(e.clientX, e.clientY);
         if (hitResult.hit) {
           if (stageRef.current === "overview" && hitResult.chamber) {
@@ -508,45 +597,67 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
             }
             openActiveChamber();
           }
+        } else if (e.pointerType === "touch" && stageRef.current === "overview") {
+          const dtTap = now - lastTouchTap.time;
+          const distTap = Math.hypot(e.clientX - lastTouchTap.x, e.clientY - lastTouchTap.y);
+          if (dtTap > 40 && dtTap < 310 && distTap < 28) {
+            resetView();
+            lastTouchTap = { time: 0, x: 0, y: 0 };
+          } else {
+            lastTouchTap = { time: now, x: e.clientX, y: e.clientY };
+          }
         }
       }
-      const { hit } = rig.raycastCapsule(e.clientX, e.clientY);
+      const { hit, chamber } = rig.raycastCapsule(e.clientX, e.clientY);
+      rig.setHoveredChamber(chamber);
       canvas.style.cursor = hit ? "pointer" : "grab";
+      wakeRenderer();
     };
 
     const onPointerLeave = () => {
       isPointerDown = false;
+      rig.setHoveredChamber(null);
       canvas.style.cursor = stageRef.current === "opened" ? "default" : "grab";
     };
 
-    let cancelled = false;
-    let rafId = 0;
-    let lastTime = performance.now();
-    let openedSettledSince = performance.now();
-    let qualityTier: "high" | "balanced" | "low" = "high";
-    let frameSamples = 0;
-    let frameTimeAccum = 0;
-    let droppedFrames = 0;
-    let statsTimer = lastTime;
-
-    const wakeRenderer = () => {
-      openedSettledSince = performance.now();
-      statsTimer = performance.now();
-      frameSamples = 0;
-      frameTimeAccum = 0;
-      if (!cancelled && !document.hidden && rafId === 0) {
-        lastTime = performance.now();
-        setMetrics((prev) => (prev.idlePaused ? { ...prev, idlePaused: false } : prev));
-        rafId = requestAnimationFrame(tick);
-      }
+    const onCanvasWheel = () => {
+      lastActivityMs = performance.now();
+      wakeRenderer();
     };
-    wakeRendererRef.current = wakeRenderer;
 
-    const onResize = () => {
+    const applyResize = () => {
+      resizeRaf = 0;
       const w = window.innerWidth;
       const h = window.innerHeight;
       renderer.setSize(w, h, false);
       rig.updateViewportSize(w, h, drawerOpenRef.current);
+      wakeRenderer();
+    };
+
+    const scheduleResize = () => {
+      lastActivityMs = performance.now();
+      if (resizeRaf !== 0) return;
+      resizeRaf = requestAnimationFrame(applyResize);
+    };
+
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => scheduleResize())
+        : null;
+    resizeObserver?.observe(document.documentElement);
+
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      contextLost = true;
+      if (rafId !== 0) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      setMetrics((prev) => ({ ...prev, idlePaused: true }));
+    };
+
+    const onContextRestored = () => {
+      contextLost = false;
       wakeRenderer();
     };
 
@@ -555,37 +666,33 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
     canvas.addEventListener("pointermove", onPointerMove, { passive: true });
     canvas.addEventListener("pointerup", onPointerUp, { passive: true });
     canvas.addEventListener("pointerleave", onPointerLeave, { passive: true });
-    window.addEventListener("resize", onResize, { passive: true });
+    canvas.addEventListener("wheel", onCanvasWheel, { passive: true });
+    canvas.addEventListener("webglcontextlost", onContextLost);
+    canvas.addEventListener("webglcontextrestored", onContextRestored);
+    window.addEventListener("resize", scheduleResize, { passive: true });
+    window.addEventListener("orientationchange", scheduleResize, { passive: true });
 
     const onVisibilityChange = () => {
       if (document.hidden && rafId !== 0) {
         cancelAnimationFrame(rafId);
         rafId = 0;
-      } else if (!document.hidden && rafId === 0 && !cancelled) {
+      } else if (!document.hidden && rafId === 0 && !cancelled && !contextLost) {
         wakeRenderer();
       }
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     const tick = (now: number) => {
-      if (cancelled || document.hidden) {
+      if (cancelled || contextLost || document.hidden) {
         rafId = 0;
         return;
       }
 
-      const rawDt = (now - lastTime) / 1000;
-      const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
-      lastTime = now;
-
-      const frameStart = performance.now();
-      rig.update(dt, effectiveMotionRef.current);
-      renderer.render(rig.scene, rig.camera);
-
-      // Throttle GPU completely once an opened archival overlay has settled idle
+      // Hard pause completely once an opened archival overlay has settled
       if (stageRef.current === "opened") {
         if (!rig.isSettled()) {
           openedSettledSince = now;
-        } else if (now - openedSettledSince > 1500) {
+        } else if (now - openedSettledSince > 1200) {
           rafId = 0;
           setMetrics((prev) => (prev.idlePaused ? prev : { ...prev, idlePaused: true }));
           return;
@@ -594,41 +701,80 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
         openedSettledSince = now;
       }
 
-      const workMs = performance.now() - frameStart;
-      frameSamples += 1;
-      frameTimeAccum += rawDt * 1000;
-      if (rawDt * 1000 > 24) {
-        droppedFrames += 1;
+      // Smart GPU Idle Governor: after 2.5s inactivity while settled, throttle WebGL cadence to 30fps
+      const isIdle =
+        now - lastActivityMs > 2500 &&
+        !isPointerDown &&
+        rig.isSettled() &&
+        stageRef.current !== "opened";
+
+      if (isIdle && now - lastRenderMs < 32.5) {
+        lastTime = now;
+        rafId = requestAnimationFrame(tick);
+        return;
       }
 
-      if (now - statsTimer >= 1400 && frameSamples > 0) {
-        const avgFrameMs = frameTimeAccum / frameSamples;
-        const fps = Math.min(120, Math.round(1000 / Math.max(avgFrameMs, 1)));
+      const rawDt = (now - lastRenderMs) / 1000;
+      const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
+      lastRenderMs = now;
+      lastTime = now;
 
-        if (workMs > 14 || fps < 45) {
-          qualityTier = "low";
-          if (currentDpr > 1) {
-            currentDpr = 1;
-            renderer.setPixelRatio(currentDpr);
-          }
-        } else if (fps < 55) {
-          qualityTier = "balanced";
-        } else {
-          qualityTier = "high";
+      const frameStart = performance.now();
+      rig.update(dt, effectiveMotionRef.current);
+      renderer.render(rig.scene, rig.camera);
+      const workMs = performance.now() - frameStart;
+
+      // Sync subtle outer horological ring parallax (only when delta > 0.03deg to avoid repaints)
+      const ringDeg = rig.getStudioRingAngleDeg();
+      if (Math.abs(ringDeg - lastRingDeg) > 0.03) {
+        lastRingDeg = ringDeg;
+        document.documentElement.style.setProperty("--studio-ring-deg", `${ringDeg.toFixed(2)}deg`);
+      }
+
+      if (isIdle !== wasIdleThrottled) {
+        wasIdleThrottled = isIdle;
+        setMetrics((prev) => ({ ...prev, idleThrottled: isIdle }));
+      }
+
+      if (!isIdle) {
+        frameSamples += 1;
+        frameTimeAccum += rawDt * 1000;
+        workTimeAccum += workMs;
+        if (rawDt * 1000 > 24) {
+          droppedFrames += 1;
         }
 
-        setMetrics({
-          fps,
-          avgFrameMs: Number(avgFrameMs.toFixed(1)),
-          droppedFrames,
-          qualityTier,
-          webglSupported: true,
-          idlePaused: false,
-        });
+        if (now - statsTimer >= 1500 && frameSamples > 0) {
+          const avgFrameMs = frameTimeAccum / frameSamples;
+          const avgWorkMs = workTimeAccum / frameSamples;
+          const fps = Math.min(120, Math.round(1000 / Math.max(avgFrameMs, 1)));
 
-        frameSamples = 0;
-        frameTimeAccum = 0;
-        statsTimer = now;
+          const { nextDpr, steppedDown } = stepAdaptiveDpr(
+            currentDpr,
+            profile.maxDpr,
+            fps,
+            avgWorkMs,
+          );
+          if (steppedDown) {
+            currentDpr = nextDpr;
+            renderer.setPixelRatio(currentDpr);
+          }
+
+          setMetrics({
+            fps,
+            avgFrameMs: Number(avgFrameMs.toFixed(1)),
+            droppedFrames,
+            qualityTier: currentDpr < 1.2 ? "efficient" : profile.tier,
+            webglSupported: true,
+            idlePaused: false,
+            idleThrottled: false,
+          });
+
+          frameSamples = 0;
+          frameTimeAccum = 0;
+          workTimeAccum = 0;
+          statsTimer = now;
+        }
       }
 
       rafId = requestAnimationFrame(tick);
@@ -640,12 +786,18 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
       cancelled = true;
       wakeRendererRef.current = null;
       if (rafId !== 0) cancelAnimationFrame(rafId);
+      if (resizeRaf !== 0) cancelAnimationFrame(resizeRaf);
+      resizeObserver?.disconnect();
       window.removeEventListener("pointermove", onWindowPointerMove);
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", onPointerUp);
       canvas.removeEventListener("pointerleave", onPointerLeave);
-      window.removeEventListener("resize", onResize);
+      canvas.removeEventListener("wheel", onCanvasWheel);
+      canvas.removeEventListener("webglcontextlost", onContextLost);
+      canvas.removeEventListener("webglcontextrestored", onContextRestored);
+      window.removeEventListener("resize", scheduleResize);
+      window.removeEventListener("orientationchange", scheduleResize);
       document.removeEventListener("visibilitychange", onVisibilityChange);
 
       rig.dispose();
@@ -653,7 +805,7 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
       envTarget.dispose();
       renderer.dispose();
     };
-  }, [webglSupported, syncRigConfig, enterChamber, openActiveChamber, setActivePhotoIndex]);
+  }, [webglSupported, syncRigConfig, enterChamber, openActiveChamber, setActivePhotoIndex, resetView]);
 
   const value = useMemo<ThreeStageContextValue>(
     () => ({
@@ -742,6 +894,7 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
             width: "100vw",
             height: "100dvh",
             display: "block",
+            touchAction: "none",
             pointerEvents: stage === "opened" ? "none" : "auto",
             zIndex: 1,
           }}
