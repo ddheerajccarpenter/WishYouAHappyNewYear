@@ -1,12 +1,9 @@
-import type { CSSProperties } from "react";
-
 export const PRIMARY_VERMILION_GLASS = {
   material: "clear" as const,
   surface: "liquid" as const,
   tint: 0.44,
-  style: { "--glass-tint": "#D95D39" } as CSSProperties,
   className:
-    "no-underline border border-[#D95D39]/55 bg-[#D95D39]/45 text-[#F1EFEA]",
+    "[--glass-tint:#D95D39] no-underline border border-[#D95D39]/55 bg-[#D95D39]/45 text-[#F1EFEA]",
 };
 
 export const SECONDARY_SMOKED_GLASS = {

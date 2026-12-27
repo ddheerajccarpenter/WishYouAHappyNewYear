@@ -56,7 +56,7 @@ function NoteIcon() {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="4" y="6" width="16" height="12" rx="2" />
       <path d="m4.5 7 7.5 5 7.5-5" />
-      <circle cx="12" cy="12.5" r="1.6" fill="#D95D39" stroke="none" />
+      <circle cx="12" cy="12.5" r="1.5" fill="currentColor" stroke="none" />
     </svg>
   );
 }

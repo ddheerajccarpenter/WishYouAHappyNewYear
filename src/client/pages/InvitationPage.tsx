@@ -263,7 +263,7 @@ export function InvitationPage() {
       <div className="observatory-page">
         <ObservatoryHud hideControls onWordmarkClick={goHome} />
         <div className="hud-center-notice">
-          <div className="archival-card" aria-busy="true">
+          <div className="skeleton-card w-[min(460px,calc(100vw-32px))]" aria-busy="true">
             <div className="skeleton-line short" />
             <div className="skeleton-line title" />
           </div>

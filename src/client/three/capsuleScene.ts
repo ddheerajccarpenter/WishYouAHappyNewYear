@@ -1628,8 +1628,12 @@ export class PrecisionCapsuleRig {
     this.camera.updateProjectionMatrix();
   }
 
-  raycastCapsule(clientX: number, clientY: number): CapsuleRaycastResult {
-    if (this.isUserInteracting || this.stage === "opened") {
+  raycastCapsule(
+    clientX: number,
+    clientY: number,
+    allowDuringRelease = false,
+  ): CapsuleRaycastResult {
+    if ((!allowDuringRelease && this.isUserInteracting) || this.stage === "opened") {
       return { hit: false, chamber: null };
     }
     this.pointerNdc.set(

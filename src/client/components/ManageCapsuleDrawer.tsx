@@ -362,8 +362,7 @@ export function ManageCapsuleDrawer({
               <div className="credential-actions">
                 <GlassButton
                   size="sm"
-                  material="tinted"
-                  className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                  {...SECONDARY_SMOKED_GLASS}
                   disabled={ownerData.shareStatus !== "active"}
                   onClick={async () => {
                     await navigator.clipboard.writeText(shareUrl);
@@ -376,8 +375,7 @@ export function ManageCapsuleDrawer({
                 </GlassButton>
                 <GlassButton
                   size="sm"
-                  material="tinted"
-                  className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                  {...SECONDARY_SMOKED_GLASS}
                   onClick={() =>
                     downloadInvitationCard({
                       recipientName: ownerData.capsule.recipientName,
@@ -393,8 +391,7 @@ export function ManageCapsuleDrawer({
                 {lastVerifiedCode && (
                   <GlassButton
                     size="sm"
-                    material="tinted"
-                    className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                    {...SECONDARY_SMOKED_GLASS}
                     onClick={() =>
                       downloadRecoveryCard({
                         capsuleId: ownerData.capsule.id,
@@ -412,8 +409,7 @@ export function ManageCapsuleDrawer({
                   <>
                     <GlassButton
                       size="sm"
-                      material="tinted"
-                      className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                      {...SECONDARY_SMOKED_GLASS}
                       onClick={handleRotateLink}
                     >
                       <RefreshCw size={13} strokeWidth={1.5} />

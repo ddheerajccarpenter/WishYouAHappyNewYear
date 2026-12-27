@@ -63,7 +63,7 @@ export function App() {
         <Suspense
           fallback={
             <section className="page-container narrow-container">
-              <div className="archival-card" aria-busy="true">
+              <div className="skeleton-card" aria-busy="true">
                 <div className="skeleton-line short" />
                 <div className="skeleton-line title" />
               </div>

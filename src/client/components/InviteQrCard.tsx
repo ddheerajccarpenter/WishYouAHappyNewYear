@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { renderSVG } from "uqr";
 import { Download } from "lucide-react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
+import { SECONDARY_SMOKED_GLASS } from "../lib/glassProps";
 
 export function InviteQrCard({
   invitationUrl,
@@ -54,9 +55,7 @@ export function InviteQrCard({
         <span>Shares public invite only — zero owner credentials included.</span>
         <GlassButton
           size="sm"
-          material="tinted"
-          surface="hybrid"
-          className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+          {...SECONDARY_SMOKED_GLASS}
           onClick={handleDownloadQrPng}
         >
           <Download size={13} strokeWidth={1.5} />

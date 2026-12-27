@@ -402,10 +402,6 @@
   transition: opacity 150ms var(--ease-out);
 }
 
-.horology-trigger:hover {
-  opacity: 0.82;
-}
-
 .horology-popover {
   position: absolute;
   top: calc(100% + 8px);
@@ -689,6 +685,22 @@
     color: var(--ink-bone);
     text-decoration: underline;
     text-underline-offset: 4px;
+  }
+  .horology-trigger:hover {
+    opacity: 0.82;
+  }
+  .choice-tile:hover {
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.16);
+  }
+  .glass-finish-pill:hover {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.18);
+    color: var(--ink-bone);
+  }
+  .option-card:hover {
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.16);
   }
 }
 
@@ -1005,11 +1017,6 @@
     box-shadow 160ms var(--ease-out);
 }
 
-.choice-tile:hover {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.16);
-}
-
 .choice-tile.is-selected {
   background: rgba(255, 255, 255, 0.07);
   border-color: rgba(241, 239, 234, 0.3);
@@ -1055,6 +1062,7 @@
 }
 
 .glass-finish-pill {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1073,12 +1081,6 @@
     border-color 150ms var(--ease-out),
     color 150ms var(--ease-out),
     box-shadow 150ms var(--ease-out);
-}
-
-.glass-finish-pill:hover {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.18);
-  color: var(--ink-bone);
 }
 
 .glass-finish-pill.is-selected {
@@ -1176,11 +1178,6 @@
     box-shadow 150ms var(--ease-out);
 }
 
-.option-card:hover {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.16);
-}
-
 .option-card strong {
   font-size: 0.82rem;
   font-weight: 500;
@@ -1250,20 +1247,26 @@
 }
 
 .staged-photo-card {
+  min-width: 0;
   border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: var(--radius-card);
-  padding: 0.65rem;
+  border-radius: 18px;
+  padding: 8px;
   background: rgba(255, 255, 255, 0.03);
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
 }
 
+.staged-photo-card .glass-input {
+  padding: 0.54rem 0.72rem;
+  font-size: 0.8125rem;
+}
+
 .staged-photo-frame {
   position: relative;
   aspect-ratio: 4 / 3;
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: 10px;
   background: rgba(255, 255, 255, 0.04);
 }
 
@@ -1271,6 +1274,8 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  outline: 1px solid oklch(1 0 0 / 0.1);
+  outline-offset: -1px;
 }
 
 .staged-photo-actions {
@@ -1356,9 +1361,9 @@
 }
 
 .qr-invite-widget {
-  padding: 0.8rem;
+  padding: 10px;
   border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: var(--radius-card);
+  border-radius: 20px;
   background: rgba(255, 255, 255, 0.03);
   display: flex;
   flex-wrap: wrap;
@@ -1369,7 +1374,7 @@
 .qr-svg-frame {
   width: 94px;
   height: 94px;
-  border-radius: 12px;
+  border-radius: 10px;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.14);
   flex-shrink: 0;
@@ -1651,7 +1656,8 @@
   aspect-ratio: 4 / 3;
   object-fit: cover;
   border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  outline: 1px solid oklch(1 0 0 / 0.1);
+  outline-offset: -1px;
 }
 
 .scrapbook-photo figcaption {
@@ -2249,7 +2255,7 @@
   height: auto;
   object-fit: contain;
   border-radius: 14px;
-  outline: 1px solid oklch(1 0 0 / 0.12);
+  outline: 1px solid oklch(1 0 0 / 0.1);
   outline-offset: -1px;
   box-shadow: 0 22px 60px rgba(0, 0, 0, 0.56);
   user-select: none;
@@ -2300,21 +2306,31 @@
 .photo-dots-row {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
 }
 
 .photo-dot-btn {
-  width: 7px;
-  height: 7px;
+  position: relative;
+  min-width: 24px;
+  min-height: 36px;
   padding: 0;
   border: 0;
+  background: transparent;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.photo-dot-btn::before {
+  content: "";
+  width: 7px;
+  height: 7px;
   border-radius: 9999px;
   background: rgba(241, 239, 234, 0.28);
-  cursor: pointer;
   transition: transform 160ms var(--ease-out), background-color 160ms var(--ease-out);
 }
 
-.photo-dot-btn.is-active {
+.photo-dot-btn.is-active::before {
   background: var(--accent-vermilion);
   transform: scale(1.25);
 }
@@ -2576,7 +2592,7 @@
     border-color: rgba(24, 25, 29, 0.4);
     background: rgba(24, 25, 29, 0.12);
   }
-  .photo-dot-btn:hover {
+  .photo-dot-btn:hover::before {
     background: rgba(241, 239, 234, 0.56);
   }
 }
@@ -2690,16 +2706,28 @@
     animation: sheetRiseEnter 320ms var(--ease-drawer) both;
   }
   .drawer-stepper-item {
+    min-height: 44px;
     font-size: 11px;
+  }
+  .customizer-tab {
+    min-height: 44px;
   }
   .glass-pill-row {
     gap: 5px;
   }
   .glass-finish-pill {
-    min-height: 32px;
-    padding: 0.3rem 0.54rem;
+    min-height: 44px;
+    padding: 0.34rem 0.54rem;
     font-size: 0.71rem;
     gap: 5px;
+  }
+  .viewer-nav-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .photo-dot-btn {
+    min-width: 32px;
+    min-height: 44px;
   }
   .glass-swatch-dot {
     width: 9px;

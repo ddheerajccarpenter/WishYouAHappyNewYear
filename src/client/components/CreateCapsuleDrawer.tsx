@@ -26,7 +26,7 @@ import {
 import { downloadInvitationCard, downloadRecoveryCard } from "../lib/cards";
 import { getPreviewChamberContent } from "../lib/chamberContent";
 import { triggerMicroHaptic } from "../lib/deviceProfile";
-import { PRIMARY_VERMILION_GLASS, SECONDARY_SMOKED_GLASS } from "../lib/glassProps";
+import { PRIMARY_VERMILION_GLASS, SECONDARY_SMOKED_GLASS, ICON_CIRCLE_SMOKED_GLASS } from "../lib/glassProps";
 import { rememberCreatedCapsule } from "../lib/recentCapsules";
 import { useThreeStage } from "../three/ThreeStageProvider";
 import { CapsuleCustomizer } from "./CapsuleCustomizer";
@@ -416,8 +416,7 @@ export function CreateCapsuleDrawer({
               <div className="credential-actions">
                 <GlassButton
                   size="sm"
-                  material="tinted"
-                  className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                  {...SECONDARY_SMOKED_GLASS}
                   onClick={() =>
                     copyText(`${window.location.origin}/c/${created.shareToken}`, "invite")
                   }
@@ -427,8 +426,7 @@ export function CreateCapsuleDrawer({
                 </GlassButton>
                 <GlassButton
                   size="sm"
-                  material="tinted"
-                  className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                  {...SECONDARY_SMOKED_GLASS}
                   onClick={() =>
                     downloadInvitationCard({
                       recipientName: created.capsule.recipientName,
@@ -469,8 +467,7 @@ export function CreateCapsuleDrawer({
               <div className="credential-actions">
                 <GlassButton
                   size="sm"
-                  material="tinted"
-                  className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                  {...SECONDARY_SMOKED_GLASS}
                   onClick={() => copyText(created.ownerRecoveryCode, "recovery")}
                 >
                   <Copy size={13} strokeWidth={1.5} />
@@ -478,8 +475,7 @@ export function CreateCapsuleDrawer({
                 </GlassButton>
                 <GlassButton
                   size="sm"
-                  material="tinted"
-                  className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                  {...SECONDARY_SMOKED_GLASS}
                   onClick={() =>
                     downloadRecoveryCard({
                       capsuleId: created.capsule.id,
@@ -695,8 +691,7 @@ export function CreateCapsuleDrawer({
                     </span>
                     <GlassButton
                       size="sm"
-                      material="tinted"
-                      className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                      {...SECONDARY_SMOKED_GLASS}
                       onClick={() => fileInputRef.current?.click()}
                     >
                       Mount 2026 Photos
@@ -713,8 +708,7 @@ export function CreateCapsuleDrawer({
                           <div className="staged-photo-actions">
                             <GlassButton
                               size="sm"
-                              material="tinted"
-                              className="aspect-square !px-0 border border-white/[0.18] bg-[#0B0D12]/82 text-[#F1EFEA]"
+                              {...ICON_CIRCLE_SMOKED_GLASS}
                               aria-label={`Remove photo ${idx + 1}`}
                               onClick={() => removePhoto(item.id)}
                             >
@@ -734,7 +728,7 @@ export function CreateCapsuleDrawer({
                               ),
                             )
                           }
-                          placeholder={`Caption for print 0${idx + 1}`}
+                          placeholder={`Print 0${idx + 1} caption`}
                         />
                       </div>
                     ))}

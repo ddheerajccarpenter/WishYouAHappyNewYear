@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef } from "react";
 import { AlertTriangle, RefreshCw, X } from "lucide-react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassSurfaceProvider } from "@/components/liquid-glass/glass-surface";
+import { ICON_CIRCLE_SMOKED_GLASS, SECONDARY_SMOKED_GLASS } from "../lib/glassProps";
 
 export function AccessibleModal({
   isOpen,
@@ -61,9 +62,7 @@ export function AccessibleModal({
             <GlassButton
               ref={closeBtnRef}
               size="sm"
-              material="tinted"
-              surface="hybrid"
-              className="aspect-square !px-0 border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+              {...ICON_CIRCLE_SMOKED_GLASS}
               aria-label={`Close ${title}`}
               onClick={onClose}
             >
@@ -91,13 +90,13 @@ export function StudioDrawer({
   children: React.ReactNode;
 }) {
   const titleId = useId();
-  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
     previousFocusRef.current = document.activeElement as HTMLElement | null;
-    const t = window.setTimeout(() => closeBtnRef.current?.focus(), 20);
+    const t = window.setTimeout(() => panelRef.current?.focus({ preventScroll: true }), 20);
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -122,7 +121,9 @@ export function StudioDrawer({
         }}
       >
         <aside
-          className="archival-drawer glass-sheet"
+          ref={panelRef}
+          tabIndex={-1}
+          className="archival-drawer glass-sheet focus:outline-none"
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
@@ -135,11 +136,8 @@ export function StudioDrawer({
               {subtitle && <p className="drawer-subtitle">{subtitle}</p>}
             </div>
             <GlassButton
-              ref={closeBtnRef}
               size="sm"
-              material="tinted"
-              surface="hybrid"
-              className="aspect-square !px-0 border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+              {...ICON_CIRCLE_SMOKED_GLASS}
               aria-label={`Close ${title}`}
               onClick={onClose}
             >
@@ -176,9 +174,7 @@ export function StatusNotice({
       {onRetry && (
         <GlassButton
           size="sm"
-          material="tinted"
-          surface="hybrid"
-          className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+          {...SECONDARY_SMOKED_GLASS}
           onClick={onRetry}
         >
           <RefreshCw size={13} strokeWidth={1.5} />

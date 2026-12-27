@@ -29,7 +29,7 @@ import {
   submitMysteryBox,
   submitWish,
 } from "../lib/api";
-import { PRIMARY_VERMILION_GLASS, SECONDARY_SMOKED_GLASS } from "../lib/glassProps";
+import { ICON_CIRCLE_SMOKED_GLASS, PRIMARY_VERMILION_GLASS, SECONDARY_SMOKED_GLASS } from "../lib/glassProps";
 import { useThreeStage } from "../three/ThreeStageProvider";
 import { AccessibleModal } from "./MotionPrimitives";
 
@@ -296,8 +296,7 @@ export function MemoryContributionModal({
                 </span>
                 <GlassButton
                   size="sm"
-                  material="tinted"
-                  className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                  {...SECONDARY_SMOKED_GLASS}
                   onClick={() => fileInputRef.current?.click()}
                 >
                   Select Photographs
@@ -326,8 +325,7 @@ export function MemoryContributionModal({
                       <div className="staged-photo-actions">
                         <GlassButton
                           size="sm"
-                          material="tinted"
-                          className="aspect-square !px-0 border border-white/[0.18] bg-[#0B0D12]/82 text-[#F1EFEA]"
+                          {...ICON_CIRCLE_SMOKED_GLASS}
                           aria-label={`Replace photo ${idx + 1}`}
                           onClick={() => {
                             replaceTargetIdRef.current = item.id;
@@ -338,8 +336,7 @@ export function MemoryContributionModal({
                         </GlassButton>
                         <GlassButton
                           size="sm"
-                          material="tinted"
-                          className="aspect-square !px-0 border border-white/[0.18] bg-[#0B0D12]/82 text-[#F1EFEA]"
+                          {...ICON_CIRCLE_SMOKED_GLASS}
                           aria-label={`Remove photo ${idx + 1}`}
                           onClick={() => removePhoto(item.id)}
                         >
@@ -357,7 +354,7 @@ export function MemoryContributionModal({
                           prev.map((p) => (p.id === item.id ? { ...p, caption: e.target.value } : p)),
                         )
                       }
-                      placeholder={`Caption for print 0${idx + 1}`}
+                      placeholder={`Print 0${idx + 1} caption`}
                     />
                   </div>
                 ))}

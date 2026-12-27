@@ -584,7 +584,7 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
         return;
       }
       if (dist < 8) {
-        const hitResult = rig.raycastCapsule(e.clientX, e.clientY);
+        const hitResult = rig.raycastCapsule(e.clientX, e.clientY, true);
         if (hitResult.hit) {
           if (stageRef.current === "overview" && hitResult.chamber) {
             enterChamber(hitResult.chamber);
@@ -608,7 +608,7 @@ export function ThreeStageProvider({ children }: { children: React.ReactNode }) 
           }
         }
       }
-      const { hit, chamber } = rig.raycastCapsule(e.clientX, e.clientY);
+      const { hit, chamber } = rig.raycastCapsule(e.clientX, e.clientY, true);
       rig.setHoveredChamber(chamber);
       canvas.style.cursor = hit ? "pointer" : "grab";
       wakeRenderer();

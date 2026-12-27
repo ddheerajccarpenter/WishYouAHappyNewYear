@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassSurfaceProvider } from "@/components/liquid-glass/glass-surface";
+import { ICON_CIRCLE_SMOKED_GLASS, SECONDARY_SMOKED_GLASS } from "../lib/glassProps";
 import {
   clampPhotoIndex,
   stepPhotoIndex,
@@ -311,8 +312,7 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
         <div className="chamber-overlay-close-wrap">
           <GlassButton
             size="sm"
-            material="tinted"
-            className="aspect-square !px-0 border border-white/[0.16] bg-[#161922]/86 text-[#F1EFEA]"
+            {...ICON_CIRCLE_SMOKED_GLASS}
             aria-label="Back to chamber"
             onClick={closeOpenedOverlay}
           >
@@ -332,8 +332,7 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
                 </p>
                 <GlassButton
                   size="sm"
-                  material="tinted"
-                  className="border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                  {...SECONDARY_SMOKED_GLASS}
                   onClick={closeOpenedOverlay}
                 >
                   Return to Chamber
@@ -413,8 +412,7 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
                     {photos.length > 1 && (
                       <GlassButton
                         size="sm"
-                        material="tinted"
-                        className="aspect-square !px-0 border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                        {...ICON_CIRCLE_SMOKED_GLASS}
                         aria-label="Previous photo"
                         onClick={() => stepPhoto(-1)}
                       >
@@ -443,8 +441,7 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
                     {photos.length > 1 && (
                       <GlassButton
                         size="sm"
-                        material="tinted"
-                        className="aspect-square !px-0 border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                        {...ICON_CIRCLE_SMOKED_GLASS}
                         aria-label="Next photo"
                         onClick={() => stepPhoto(1)}
                       >
@@ -570,8 +567,7 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
                         <div className="overlay-pager-bar">
                           <GlassButton
                             size="sm"
-                            material="tinted"
-                            className="aspect-square !px-0 border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                            {...ICON_CIRCLE_SMOKED_GLASS}
                             aria-label="Previous wish"
                             onClick={() =>
                               setWishIndex((i) => (i - 1 + wishes.length) % wishes.length)
@@ -584,8 +580,7 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
                           </span>
                           <GlassButton
                             size="sm"
-                            material="tinted"
-                            className="aspect-square !px-0 border border-white/[0.14] bg-[#161922]/85 text-[#F1EFEA]"
+                            {...ICON_CIRCLE_SMOKED_GLASS}
                             aria-label="Next wish"
                             onClick={() => setWishIndex((i) => (i + 1) % wishes.length)}
                           >
