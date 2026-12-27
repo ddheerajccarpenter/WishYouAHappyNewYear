@@ -88,10 +88,10 @@ export function CapsuleCustomizer({
             </div>
             <div className="archival-field">
               <div className="label-split">
-                <span>Studio Exposure</span>
-                <span className="mono-num">
+                <span>Studio exposure</span>
+                <bdi dir="ltr" className="mono-num">
                   {value.environment.lightIntensity.toFixed(2)}
-                </span>
+                </bdi>
               </div>
               <div className="px-1 pt-1">
                 <RangeSlider

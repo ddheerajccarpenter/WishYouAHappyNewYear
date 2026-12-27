@@ -72,35 +72,37 @@ export function downloadInvitationCard(params: {
   ctx.textAlign = "center";
   ctx.fillStyle = "#8F6D2E";
   ctx.font = "600 18px ui-monospace, Menlo, monospace";
-  ctx.fillText("NEW YEAR 2027 · TIME CAPSULE INVITATION", 600, 118);
+  ctx.fillText("New Year 2027 · Time Capsule Invitation", 600, 118, 1040);
 
   ctx.fillStyle = "#15171D";
-  ctx.font = "600 62px Georgia, serif";
-  ctx.fillText(`For ${params.recipientName}`, 600, 206);
+  ctx.font = "600 54px Georgia, serif";
+  const recipientTitle = `For ${params.recipientName}`;
+  const titleNextY = wrapText(ctx, recipientTitle, 600, 198, 1020, 62);
 
   ctx.fillStyle = "#595D68";
   ctx.font = "400 24px Georgia, serif";
-  const nextY = wrapText(ctx, `"${params.greetingMessage}"`, 600, 286, 860, 38);
+  const nextY = wrapText(ctx, `“${params.greetingMessage}”`, 600, Math.max(titleNextY + 18, 286), 860, 38);
 
   ctx.fillStyle = "#15171D";
   ctx.font = "600 20px system-ui, sans-serif";
   ctx.fillText(
-    "Leave a 2026 memory photograph, a sealed mystery note, or a wish for 2027.",
+    "Leave a 2026 memory photograph, a sealed note, or a wish for 2027.",
     600,
-    Math.max(nextY + 34, 420),
+    Math.max(nextY + 28, 430),
+    1020,
   );
 
   ctx.fillStyle = "#8F6D2E";
   ctx.font = "600 19px ui-monospace, Menlo, monospace";
-  ctx.fillText(`OPENS ${RELEASE_DISPLAY_LABEL.toUpperCase()}`, 600, 520);
+  ctx.fillText(`Opens ${RELEASE_DISPLAY_LABEL}`, 600, 526, 1020);
 
   ctx.fillStyle = "#15171D";
   ctx.font = "500 18px ui-monospace, Menlo, monospace";
-  ctx.fillText(params.invitationUrl, 600, 598);
+  ctx.fillText(params.invitationUrl, 600, 598, 1040);
 
   ctx.fillStyle = "#595D68";
   ctx.font = "400 17px system-ui, sans-serif";
-  ctx.fillText(`Curated by ${params.creatorName} · Account-free contribution`, 600, 654);
+  ctx.fillText(`Curated by ${params.creatorName} · Account-free contribution`, 600, 654, 1020);
 
   triggerDownload(canvas, `time-capsule-invitation-${params.recipientName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`);
 }
@@ -122,11 +124,11 @@ export function downloadRecoveryCard(params: {
   ctx.textAlign = "center";
   ctx.fillStyle = "#DFBF7D";
   ctx.font = "600 18px ui-monospace, Menlo, monospace";
-  ctx.fillText("PRIVATE OWNER RECOVERY CREDENTIAL · KEEP OFFLINE", 600, 120);
+  ctx.fillText("Private Owner Recovery Key · Keep Offline", 600, 120, 1040);
 
   ctx.fillStyle = "#F5F0E7";
-  ctx.font = "600 50px Georgia, serif";
-  ctx.fillText(`Time Capsule · ${params.recipientName}`, 600, 198);
+  ctx.font = "600 46px Georgia, serif";
+  ctx.fillText(`Time Capsule · ${params.recipientName}`, 600, 198, 1020);
 
   ctx.fillStyle = "#171B23";
   ctx.fillRect(210, 260, 780, 140);
@@ -136,21 +138,22 @@ export function downloadRecoveryCard(params: {
 
   ctx.fillStyle = "#E0C284";
   ctx.font = "700 44px ui-monospace, Menlo, monospace";
-  ctx.fillText(params.recoveryCode, 600, 344);
+  ctx.fillText(params.recoveryCode, 600, 344, 740);
 
   ctx.fillStyle = "#B8BDC7";
   ctx.font = "400 19px system-ui, sans-serif";
   ctx.fillText(
-    "Use this key on /manage to edit capsule styling, rotate/revoke invitations, and open unlocked memories.",
+    "Use this key on /manage to edit capsule styling, rotate or revoke invitations, and open unlocked memories.",
     600,
     468,
+    1020,
   );
 
   ctx.fillStyle = "#8B92A0";
   ctx.font = "500 17px ui-monospace, Menlo, monospace";
-  ctx.fillText(`Capsule UUID: ${params.capsuleId}`, 600, 540);
-  ctx.fillText(`Public Invite: ${params.invitationUrl}`, 600, 578);
-  ctx.fillText(`Scheduled Reveal: ${RELEASE_DISPLAY_LABEL}`, 600, 616);
+  ctx.fillText(`Capsule UUID: ${params.capsuleId}`, 600, 540, 1040);
+  ctx.fillText(`Public Invite: ${params.invitationUrl}`, 600, 578, 1040);
+  ctx.fillText(`Scheduled Reveal: ${RELEASE_DISPLAY_LABEL}`, 600, 616, 1040);
 
   triggerDownload(canvas, `capsule-recovery-key-${params.capsuleId.slice(0, 8)}.png`);
 }

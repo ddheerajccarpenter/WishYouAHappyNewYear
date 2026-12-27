@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowRight } from "lucide-react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { GlassActionButton } from "@/components/liquid-glass/glass-action-button";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
@@ -15,6 +16,7 @@ import type {
   ChamberPhotoItem,
   ChamberWishItem,
 } from "../lib/chamberContent";
+import { formatShortDate } from "../lib/format";
 import { subscribeCapsuleBroadcast } from "../lib/supabaseRealtime";
 import { PRIMARY_VERMILION_GLASS, SECONDARY_SMOKED_GLASS } from "../lib/glassProps";
 import type { ChamberIndex } from "../three/capsuleScene";
@@ -145,11 +147,7 @@ export function InvitationPage() {
       id: box.id,
       message: box.message,
       contributorName: box.contributorName,
-      dateLabel: new Date(box.createdAt).toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      }).toUpperCase(),
+      dateLabel: formatShortDate(box.createdAt),
       envelopeStyle: box.envelopeStyle,
     }));
 
@@ -263,7 +261,7 @@ export function InvitationPage() {
       <div className="observatory-page">
         <ObservatoryHud hideControls onWordmarkClick={goHome} />
         <div className="hud-center-notice">
-          <div className="skeleton-card w-[min(460px,calc(100vw-32px))]" aria-busy="true">
+          <div className="skeleton-card skeleton-card--dialog" aria-busy="true">
             <div className="skeleton-line short" />
             <div className="skeleton-line title" />
           </div>
@@ -296,8 +294,22 @@ export function InvitationPage() {
                 <GlassButton asChild size="md" {...SECONDARY_SMOKED_GLASS}>
                   <Link to="/">Return Home</Link>
                 </GlassButton>
-                <GlassButton asChild size="md" {...PRIMARY_VERMILION_GLASS}>
-                  <Link to="/create">Seal a Capsule →</Link>
+                <GlassButton
+                  asChild
+                  size="md"
+                  {...PRIMARY_VERMILION_GLASS}
+                  icon={
+                    <ArrowRight
+                      size={15}
+                      strokeWidth={2}
+                      absoluteStrokeWidth
+                      className="rtl:-scale-x-100"
+                      aria-hidden="true"
+                    />
+                  }
+                  iconPosition="end"
+                >
+                  <Link to="/create">Seal a Capsule</Link>
                 </GlassButton>
               </div>
             </GlassSurfaceProvider>

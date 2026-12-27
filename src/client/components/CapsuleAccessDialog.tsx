@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { KeyRound, Link2 } from "lucide-react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import {
@@ -32,6 +32,7 @@ export function CapsuleAccessDialog({
   const [openInput, setOpenInput] = useState("");
   const [recoverCode, setRecoverCode] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const errorRef = useRef<HTMLParagraphElement | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -39,6 +40,12 @@ export function CapsuleAccessDialog({
       setError(null);
     }
   }, [isOpen, initialTab]);
+
+  useEffect(() => {
+    if (error) {
+      errorRef.current?.focus();
+    }
+  }, [error]);
 
   const recentCapsules = useMemo(() => (isOpen ? readRecentCapsules() : []), [isOpen]);
 
@@ -71,7 +78,7 @@ export function CapsuleAccessDialog({
     const urlMatch = trimmed.match(/\/c\/([^/?#]+)/i);
     const token = urlMatch ? urlMatch[1] : trimmed.replace(/[^a-zA-Z0-9_-]/g, "");
     if (!token || token.length < 6) {
-      setError("Enter a valid invitation token (/c/...) or NY27-XXXX-XXXX-XXXX key.");
+      setError("Enter a valid invitation token (/c/…) or NY27-XXXX-XXXX-XXXX key.");
       return;
     }
 
@@ -100,12 +107,12 @@ export function CapsuleAccessDialog({
           dim={0.45}
           blur={16}
           tint={0.82}
-          className="z-50 border border-[#F1EFEA]/15 !bg-[#0B0D12]/80 text-[#F1EFEA] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_24px_80px_rgba(0,0,0,0.68)]"
+          className="access-dialog-surface"
         >
           <GlassDialogTitle className="glass-dialog-serif-title">
             Capsule Access
           </GlassDialogTitle>
-          <GlassDialogDescription className="text-[13.5px] leading-[1.45] !text-[#8A8983] !opacity-100">
+          <GlassDialogDescription className="access-dialog-description">
             Open an invitation link or unlock owner controls with your recovery key.
           </GlassDialogDescription>
 
@@ -118,8 +125,8 @@ export function CapsuleAccessDialog({
             }}
             size="lg"
             surface="hybrid"
-            className="w-full border border-white/[0.09] !bg-white/[0.04] [&>button]:flex-1"
-            highlightClassName="border border-[#F1EFEA]/25 bg-white/[0.11] text-[#F1EFEA] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+            className="glass-tabs-surface"
+            highlightClassName="glass-tabs-highlight"
             options={[
               {
                 value: "open",
@@ -129,7 +136,7 @@ export function CapsuleAccessDialog({
                     <span>Open Code</span>
                   </span>
                 ),
-                icon: <Link2 size={14} strokeWidth={1.6} />,
+                icon: <Link2 size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />,
               },
               {
                 value: "recover",
@@ -139,7 +146,7 @@ export function CapsuleAccessDialog({
                     <span>Recover</span>
                   </span>
                 ),
-                icon: <KeyRound size={14} strokeWidth={1.6} />,
+                icon: <KeyRound size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />,
               },
             ]}
           />
@@ -152,15 +159,18 @@ export function CapsuleAccessDialog({
                   type="text"
                   className="glass-input"
                   value={openInput}
-                  onChange={(e) => setOpenInput(e.target.value)}
-                  placeholder="https://.../c/... or NY27-XXXX-XXXX-XXXX"
+                  onChange={(e) => {
+                    setOpenInput(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  placeholder="https://…/c/… or NY27-XXXX-XXXX-XXXX"
                   autoFocus
                   spellCheck={false}
                 />
               </label>
 
               {error && (
-                <p className="form-error" role="alert">
+                <p ref={errorRef} tabIndex={-1} className="form-error focus:outline-none" role="alert">
                   {error}
                 </p>
               )}
@@ -185,12 +195,15 @@ export function CapsuleAccessDialog({
           ) : (
             <form onSubmit={handleRecoverSubmit} className="archival-stack">
               <label className="archival-field">
-                <span>Owner Recovery Key</span>
+                <span>Owner recovery key</span>
                 <input
                   type="text"
                   className="glass-input"
                   value={recoverCode}
-                  onChange={(e) => setRecoverCode(e.target.value)}
+                  onChange={(e) => {
+                    setRecoverCode(e.target.value);
+                    if (error) setError(null);
+                  }}
                   placeholder="NY27-XXXX-XXXX-XXXX"
                   autoFocus
                   autoComplete="off"
@@ -200,17 +213,20 @@ export function CapsuleAccessDialog({
 
               {recentCapsules.length > 0 && (
                 <div className="recent-capsules-box">
-                  <span className="archival-kicker">RECENT IN THIS BROWSER</span>
+                  <span className="archival-kicker">Recent in this browser</span>
                   <ul className="recent-capsules-list">
                     {recentCapsules.map((item) => (
                       <li key={item.id} className="recent-capsule-row">
-                        <div>
-                          <strong>{item.recipientName}</strong>
-                          <span className="recent-capsule-meta">••••-{item.ownerSecretHint}</span>
+                        <div className="min-w-0 flex-1">
+                          <strong dir="auto">{item.recipientName}</strong>
+                          <bdi dir="ltr" className="recent-capsule-meta">
+                            ••••-{item.ownerSecretHint}
+                          </bdi>
                         </div>
                         <GlassButton
                           size="sm"
                           {...SECONDARY_SMOKED_GLASS}
+                          className="shrink-0"
                           onClick={() => {
                             onOpenChange(false);
                             onOpenInvitation(item.shareToken);
@@ -225,7 +241,7 @@ export function CapsuleAccessDialog({
               )}
 
               {error && (
-                <p className="form-error" role="alert">
+                <p ref={errorRef} tabIndex={-1} className="form-error focus:outline-none" role="alert">
                   {error}
                 </p>
               )}

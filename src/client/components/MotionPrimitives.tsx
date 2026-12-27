@@ -1,8 +1,114 @@
-import React, { useEffect, useId, useRef } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { AlertTriangle, RefreshCw, X } from "lucide-react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassSurfaceProvider } from "@/components/liquid-glass/glass-surface";
 import { ICON_CIRCLE_SMOKED_GLASS, SECONDARY_SMOKED_GLASS } from "../lib/glassProps";
+
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled]):not([type='hidden'])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "[tabindex]:not([tabindex='-1'])",
+].join(", ");
+
+export function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (el) => !el.hasAttribute("disabled") && el.getAttribute("aria-hidden") !== "true",
+  );
+}
+
+export function useDialogFocusTrap(
+  panelRef: React.RefObject<HTMLElement | null>,
+  active: boolean,
+  onEscape: () => void,
+) {
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onEscapeRef = useRef(onEscape);
+  onEscapeRef.current = onEscape;
+
+  useEffect(() => {
+    if (!active) return;
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+
+    const focusTimer = window.setTimeout(() => {
+      const panel = panelRef.current;
+      if (!panel) return;
+      const autoFocusTarget = panel.querySelector<HTMLElement>("[autofocus], [data-autofocus]");
+      if (autoFocusTarget) {
+        autoFocusTarget.focus({ preventScroll: true });
+      } else {
+        panel.focus({ preventScroll: true });
+      }
+    }, 16);
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onEscapeRef.current();
+        return;
+      }
+      if (e.key !== "Tab") return;
+
+      const panel = panelRef.current;
+      if (!panel) return;
+      const focusables = getFocusableElements(panel);
+      if (focusables.length === 0) {
+        e.preventDefault();
+        panel.focus({ preventScroll: true });
+        return;
+      }
+
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const current = document.activeElement as HTMLElement | null;
+
+      if (e.shiftKey) {
+        if (!current || current === first || !panel.contains(current)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (!current || current === last || !panel.contains(current)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener("keydown", onKeyDown);
+      previousFocusRef.current?.focus?.();
+    };
+  }, [active, panelRef]);
+}
+
+function useAnimatedPresence(isOpen: boolean, exitMs = 150) {
+  const [mounted, setMounted] = useState(isOpen);
+  const [closing, setClosing] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setMounted(true);
+      setClosing(false);
+      return;
+    }
+    if (!mounted) return;
+    setClosing(true);
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    const timer = window.setTimeout(
+      () => {
+        setMounted(false);
+        setClosing(false);
+      },
+      reduced ? 100 : exitMs,
+    );
+    return () => window.clearTimeout(timer);
+  }, [isOpen, mounted, exitMs]);
+
+  return { mounted, closing };
+}
 
 export function AccessibleModal({
   isOpen,
@@ -18,55 +124,42 @@ export function AccessibleModal({
   maxWidth?: string;
 }) {
   const titleId = useId();
-  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const { mounted, closing } = useAnimatedPresence(isOpen, 150);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    previousFocusRef.current = document.activeElement as HTMLElement | null;
-    const t = window.setTimeout(() => closeBtnRef.current?.focus(), 20);
+  useDialogFocusTrap(panelRef, isOpen, onClose);
 
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.clearTimeout(t);
-      window.removeEventListener("keydown", onKeyDown);
-      previousFocusRef.current?.focus?.();
-    };
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
+  if (!mounted) return null;
 
   return (
     <GlassSurfaceProvider surface="hybrid">
       <div
-        className="modal-backdrop"
+        className={`modal-backdrop ${closing ? "is-exiting" : ""}`}
         role="presentation"
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}
       >
         <div
-          className="modal-surface glass-sheet"
+          ref={panelRef}
+          tabIndex={-1}
+          className={`modal-surface glass-sheet focus:outline-none ${closing ? "is-exiting" : ""}`}
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
           style={{ maxWidth }}
         >
           <div className="modal-header">
-            <h2 id={titleId} className="modal-title">
+            <h2 id={titleId} className="modal-title" dir="auto">
               {title}
             </h2>
             <GlassButton
-              ref={closeBtnRef}
               size="sm"
               {...ICON_CIRCLE_SMOKED_GLASS}
               aria-label={`Close ${title}`}
               onClick={onClose}
             >
-              <X size={14} strokeWidth={1.75} />
+              <X size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
             </GlassButton>
           </div>
           <div className="modal-body glass-scroll">{children}</div>
@@ -91,30 +184,16 @@ export function StudioDrawer({
 }) {
   const titleId = useId();
   const panelRef = useRef<HTMLElement | null>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const { mounted, closing } = useAnimatedPresence(isOpen, 160);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    previousFocusRef.current = document.activeElement as HTMLElement | null;
-    const t = window.setTimeout(() => panelRef.current?.focus({ preventScroll: true }), 20);
+  useDialogFocusTrap(panelRef, isOpen, onClose);
 
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.clearTimeout(t);
-      window.removeEventListener("keydown", onKeyDown);
-      previousFocusRef.current?.focus?.();
-    };
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
+  if (!mounted) return null;
 
   return (
     <GlassSurfaceProvider surface="hybrid">
       <div
-        className="drawer-backdrop"
+        className={`drawer-backdrop ${closing ? "is-exiting" : ""}`}
         role="presentation"
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose();
@@ -123,17 +202,21 @@ export function StudioDrawer({
         <aside
           ref={panelRef}
           tabIndex={-1}
-          className="archival-drawer glass-sheet focus:outline-none"
+          className={`archival-drawer glass-sheet focus:outline-none ${closing ? "is-exiting" : ""}`}
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
         >
           <div className="drawer-header">
             <div className="drawer-header-copy">
-              <h2 id={titleId} className="drawer-title">
+              <h2 id={titleId} className="drawer-title" dir="auto">
                 {title}
               </h2>
-              {subtitle && <p className="drawer-subtitle">{subtitle}</p>}
+              {subtitle && (
+                <p className="drawer-subtitle" dir="auto">
+                  {subtitle}
+                </p>
+              )}
             </div>
             <GlassButton
               size="sm"
@@ -141,7 +224,7 @@ export function StudioDrawer({
               aria-label={`Close ${title}`}
               onClick={onClose}
             >
-              <X size={14} strokeWidth={1.75} />
+              <X size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
             </GlassButton>
           </div>
           <div className="drawer-body glass-scroll">{children}</div>
@@ -164,8 +247,8 @@ export function StatusNotice({
 }) {
   return (
     <div className={`status-notice status-notice--${tone}`} role="status">
-      <div className="status-notice-icon">
-        <AlertTriangle size={16} strokeWidth={1.5} />
+      <div className="status-notice-icon" aria-hidden="true">
+        <AlertTriangle size={16} strokeWidth={1.75} absoluteStrokeWidth />
       </div>
       <div className="status-notice-copy">
         <strong>{title}</strong>
@@ -175,10 +258,12 @@ export function StatusNotice({
         <GlassButton
           size="sm"
           {...SECONDARY_SMOKED_GLASS}
+          className="shrink-0"
+          icon={<RefreshCw size={13} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />}
+          iconPosition="start"
           onClick={onRetry}
         >
-          <RefreshCw size={13} strokeWidth={1.5} />
-          <span>Retry</span>
+          Retry
         </GlassButton>
       )}
     </div>

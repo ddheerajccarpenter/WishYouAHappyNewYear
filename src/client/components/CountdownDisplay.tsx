@@ -62,7 +62,9 @@ export function CountdownDisplay({
     return (
       <div className="countdown-compact-line" aria-live="polite">
         <span className="vermilion-dot" aria-hidden="true" />
-        <span className="mono-num">{line}</span>
+        <bdi dir="ltr" className="mono-num">
+          {line}
+        </bdi>
       </div>
     );
   }
@@ -76,11 +78,9 @@ export function CountdownDisplay({
         aria-expanded={popoverOpen}
         aria-label={`Time until unlock: ${line}. Toggle unlock date details.`}
       >
-        <span
-          className={`vermilion-dot ${snapshot.isReached ? "is-static" : ""}`}
-          aria-hidden="true"
-        />
-        <span className="mono-num">{line}</span>
+        <bdi dir="ltr" className="mono-num">
+          {line}
+        </bdi>
       </button>
 
       {popoverOpen && (

@@ -33,7 +33,7 @@ function chamberToTab(ch: ChamberIndex | null): DockTabValue {
 
 function AllIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="7" y="3.5" width="10" height="4.5" rx="1.5" />
       <rect x="7" y="9.75" width="10" height="4.5" rx="1" />
       <rect x="7" y="16" width="10" height="4.5" rx="1.5" />
@@ -43,7 +43,7 @@ function AllIcon() {
 
 function PhotosIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="4.5" y="4.5" width="15" height="15" rx="2" />
       <path d="m7.5 15.5 3.5-3.5 3 2.5 2.5-2 2 3" />
       <circle cx="9" cy="9.2" r="1.1" />
@@ -53,7 +53,7 @@ function PhotosIcon() {
 
 function NoteIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="4" y="6" width="16" height="12" rx="2" />
       <path d="m4.5 7 7.5 5 7.5-5" />
       <circle cx="12" cy="12.5" r="1.5" fill="currentColor" stroke="none" />
@@ -63,7 +63,7 @@ function NoteIcon() {
 
 function WishIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 3.5v17" />
       <path d="M8.5 7c2 1.8 5 1.8 7 0" />
       <path d="M8.5 12c2 1.8 5 1.8 7 0" />
@@ -128,7 +128,7 @@ function LockNoticeIcon() {
 
 function ExplodeIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 3v4M9.5 5.5 12 3l2.5 2.5" />
       <path d="M6 10h12M6 14h12" />
       <path d="M12 21v-4M9.5 18.5 12 21l2.5-2.5" />
@@ -138,7 +138,7 @@ function ExplodeIcon() {
 
 function CollapseIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 9V4M9.5 6.5 12 9l2.5-2.5" />
       <path d="M6 12h12" />
       <path d="M12 15v5M9.5 17.5 12 15l2.5 2.5" />
@@ -148,7 +148,7 @@ function CollapseIcon() {
 
 function LightingRigIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="4" />
       <path d="M12 3v2M12 19v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M3 12h2M19 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
     </svg>
@@ -157,7 +157,7 @@ function LightingRigIcon() {
 
 function OrbitResetIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M20 12a8 8 0 1 1-2.34-5.66" />
       <path d="M20 4v4h-4" />
     </svg>
@@ -166,7 +166,7 @@ function OrbitResetIcon() {
 
 function KeyIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="8" cy="14" r="4" />
       <path d="M11.2 11.2 19.5 4.5M17.5 6.5l2 2" />
     </svg>
@@ -175,7 +175,7 @@ function KeyIcon() {
 
 function ClosedGlyph() {
   return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
       <rect x="8" y="4" width="8" height="16" rx="3" />
       <line x1="8" y1="9.5" x2="16" y2="9.5" />
       <line x1="8" y1="14.5" x2="16" y2="14.5" />
@@ -185,7 +185,7 @@ function ClosedGlyph() {
 
 function OpenGlyph() {
   return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
       <rect x="8" y="2.5" width="8" height="4" rx="1.5" />
       <rect x="8" y="10" width="8" height="4" rx="1" />
       <rect x="8" y="17.5" width="8" height="4" rx="1.5" />
@@ -302,7 +302,7 @@ export function ObservatoryHud({
               <GlassButtonGroup
                 size="md"
                 material="tinted"
-                className="border border-white/[0.14] bg-[#12151C]/82 text-[#F1EFEA]"
+                className="hud-stage-controls"
                 aria-label="Stage controls"
               >
                 <GlassButtonGroupItem
@@ -379,7 +379,14 @@ export function ObservatoryHud({
         {/* 2. Bottom-Left Minimal Editorial Anchor (Desktop only, overview only) */}
         {!hideControls && stage === "overview" && (
           <div className={`hud-bottom-anchor ${dimClass}`} aria-hidden="false">
-            <h1 className="editorial-headline">{anchorText}</h1>
+            <h1
+              className={`editorial-headline${
+                anchorText.length > 84 ? " is-xlong" : anchorText.length > 34 ? " is-long" : ""
+              }`}
+              dir="auto"
+            >
+              {anchorText}
+            </h1>
           </div>
         )}
 
@@ -414,7 +421,7 @@ export function ObservatoryHud({
                     )
                   }
                   iconPosition="start"
-                  className="border border-white/[0.14] bg-[#161922]/88 text-[#F1EFEA]"
+                  className="hud-contextual-glass"
                   onClick={() => openActiveChamber()}
                 >
                   {activeChamber === 1

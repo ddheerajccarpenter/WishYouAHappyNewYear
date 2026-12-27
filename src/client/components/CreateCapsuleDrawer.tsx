@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  ArrowLeft,
+  ArrowRight,
   Check,
   Copy,
   Download,
@@ -26,6 +28,7 @@ import {
 import { downloadInvitationCard, downloadRecoveryCard } from "../lib/cards";
 import { getPreviewChamberContent } from "../lib/chamberContent";
 import { triggerMicroHaptic } from "../lib/deviceProfile";
+import { formatCount, formatNumber } from "../lib/format";
 import { PRIMARY_VERMILION_GLASS, SECONDARY_SMOKED_GLASS, ICON_CIRCLE_SMOKED_GLASS } from "../lib/glassProps";
 import { rememberCreatedCapsule } from "../lib/recentCapsules";
 import { useThreeStage } from "../three/ThreeStageProvider";
@@ -89,6 +92,7 @@ export function CreateCapsuleDrawer({
   } = useThreeStage();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const errorRef = useRef<HTMLParagraphElement | null>(null);
   const wasOpenRef = useRef(false);
 
   const [step, setStep] = useState(initialStep);
@@ -118,6 +122,12 @@ export function CreateCapsuleDrawer({
       setStep(initialStep);
     }
   }, [isOpen, initialStep]);
+
+  useEffect(() => {
+    if (error) {
+      errorRef.current?.focus();
+    }
+  }, [error]);
 
   useEffect(() => {
     setDrawerOpen(isOpen);
@@ -179,7 +189,7 @@ export function CreateCapsuleDrawer({
               id: "live-note",
               message: noteMessage.trim(),
               contributorName: creatorName.trim() || "You",
-              dateLabel: "DEC 2026",
+              dateLabel: "Dec 2026",
               envelopeStyle,
             },
           ]
@@ -222,7 +232,7 @@ export function CreateCapsuleDrawer({
     const next = [...stagedPhotos];
     for (const file of Array.from(files)) {
       if (next.length >= LIMITS.MAX_MEMORY_PHOTOS) {
-        setError(`Maximum ${LIMITS.MAX_MEMORY_PHOTOS} photos in Chamber 01.`);
+        setError(`Maximum ${formatCount(LIMITS.MAX_MEMORY_PHOTOS, "photo", "photos")} in Chamber 01.`);
         break;
       }
       if (!LIMITS.ALLOWED_IMAGE_MIME_TYPES.includes(file.type as "image/jpeg" | "image/png" | "image/webp")) {
@@ -257,7 +267,7 @@ export function CreateCapsuleDrawer({
       return false;
     }
     if (capsuleType === "gift" && !recipientName.trim()) {
-      setError("Enter the recipient's display name.");
+      setError("Enter the recipient’s display name.");
       return false;
     }
     if (greetingMessage.trim().length < 4) {
@@ -388,6 +398,8 @@ export function CreateCapsuleDrawer({
       (step === 2 && !noteMessage.trim()) ||
       (step === 3 && !wishText.trim()));
 
+  const remainingPhotos = LIMITS.MAX_MEMORY_PHOTOS - stagedPhotos.length;
+
   return (
     <StudioDrawer
       isOpen={isOpen}
@@ -403,30 +415,35 @@ export function CreateCapsuleDrawer({
         <GlassSurfaceProvider surface="hybrid">
           <div className="archival-stack">
             <div className="archival-banner-ok">
-              <Check size={16} strokeWidth={1.6} />
+              <Check size={16} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
               <span>Capsule locked until midnight IST on January 1, 2027.</span>
             </div>
 
             <article className="archival-card">
               <div className="credential-head">
-                <span className="archival-kicker">PUBLIC INVITATION LINK</span>
-                <span className="badge-archival">ACCOUNT-FREE</span>
+                <span className="archival-kicker">Public invitation link</span>
+                <span className="badge-archival">Account-free</span>
               </div>
-              <p className="credential-value">{`${window.location.origin}/c/${created.shareToken}`}</p>
+              <p className="credential-value" dir="ltr">
+                {`${window.location.origin}/c/${created.shareToken}`}
+              </p>
               <div className="credential-actions">
                 <GlassButton
                   size="sm"
                   {...SECONDARY_SMOKED_GLASS}
+                  icon={<Copy size={13} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />}
+                  iconPosition="start"
                   onClick={() =>
                     copyText(`${window.location.origin}/c/${created.shareToken}`, "invite")
                   }
                 >
-                  <Copy size={13} strokeWidth={1.5} />
-                  <span>{copiedKey === "invite" ? "Copied" : "Copy Link"}</span>
+                  {copiedKey === "invite" ? "Copied" : "Copy link"}
                 </GlassButton>
                 <GlassButton
                   size="sm"
                   {...SECONDARY_SMOKED_GLASS}
+                  icon={<Download size={13} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />}
+                  iconPosition="start"
                   onClick={() =>
                     downloadInvitationCard({
                       recipientName: created.capsule.recipientName,
@@ -436,16 +453,25 @@ export function CreateCapsuleDrawer({
                     })
                   }
                 >
-                  <Download size={13} strokeWidth={1.5} />
-                  <span>Invitation PNG</span>
+                  Invitation PNG
                 </GlassButton>
                 <GlassButton
                   asChild
                   size="sm"
                   {...PRIMARY_VERMILION_GLASS}
+                  icon={
+                    <ArrowRight
+                      size={13}
+                      strokeWidth={2}
+                      absoluteStrokeWidth
+                      className="rtl:-scale-x-100"
+                      aria-hidden="true"
+                    />
+                  }
+                  iconPosition="end"
                 >
                   <Link to={`/c/${created.shareToken}`} onClick={handleClose}>
-                    Open Invite →
+                    Open invite
                   </Link>
                 </GlassButton>
               </div>
@@ -457,10 +483,12 @@ export function CreateCapsuleDrawer({
 
             <article className="archival-card archival-card--accent">
               <div className="credential-head">
-                <span className="archival-kicker">PRIVATE OWNER RECOVERY KEY</span>
-                <span className="badge-vermilion">SHOWN ONCE</span>
+                <span className="archival-kicker">Private owner recovery key</span>
+                <span className="badge-vermilion">Shown once</span>
               </div>
-              <p className="recovery-code-display">{created.ownerRecoveryCode}</p>
+              <p className="recovery-code-display" dir="ltr">
+                {created.ownerRecoveryCode}
+              </p>
               <p className="stone-copy">
                 Never shared inside invitation links. Save or download this card offline.
               </p>
@@ -468,14 +496,17 @@ export function CreateCapsuleDrawer({
                 <GlassButton
                   size="sm"
                   {...SECONDARY_SMOKED_GLASS}
+                  icon={<Copy size={13} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />}
+                  iconPosition="start"
                   onClick={() => copyText(created.ownerRecoveryCode, "recovery")}
                 >
-                  <Copy size={13} strokeWidth={1.5} />
-                  <span>{copiedKey === "recovery" ? "Copied" : "Copy Key"}</span>
+                  {copiedKey === "recovery" ? "Copied" : "Copy key"}
                 </GlassButton>
                 <GlassButton
                   size="sm"
                   {...SECONDARY_SMOKED_GLASS}
+                  icon={<Download size={13} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />}
+                  iconPosition="start"
                   onClick={() =>
                     downloadRecoveryCard({
                       capsuleId: created.capsule.id,
@@ -485,20 +516,20 @@ export function CreateCapsuleDrawer({
                     })
                   }
                 >
-                  <Download size={13} strokeWidth={1.5} />
-                  <span>Recovery PNG</span>
+                  Recovery PNG
                 </GlassButton>
                 <GlassButton
                   size="sm"
                   {...PRIMARY_VERMILION_GLASS}
+                  icon={<KeyRound size={13} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />}
+                  iconPosition="start"
                   onClick={() => {
                     const code = created.ownerRecoveryCode;
                     handleClose();
                     onOpenOwnerConsole(code);
                   }}
                 >
-                  <KeyRound size={13} strokeWidth={1.5} />
-                  <span>Manage Capsule</span>
+                  Manage capsule
                 </GlassButton>
               </div>
             </article>
@@ -507,7 +538,6 @@ export function CreateCapsuleDrawer({
       ) : (
         <GlassSurfaceProvider surface="hybrid">
           <div className="archival-stack">
-            {/* Single-row sleek pill-shaped segmented glass stepper */}
             <nav
               className="drawer-stepper"
               aria-label="Creation steps"
@@ -544,46 +574,58 @@ export function CreateCapsuleDrawer({
                   <button
                     type="button"
                     className={`choice-tile ${capsuleType === "gift" ? "is-selected" : ""}`}
-                    onClick={() => setCapsuleType("gift")}
+                    onClick={() => {
+                      setCapsuleType("gift");
+                      if (error) setError(null);
+                    }}
                   >
                     <span className="active-card-dot" aria-hidden="true" />
-                    <span className="archival-kicker">GIFT EDITION</span>
+                    <span className="archival-kicker">Gift edition</span>
                     <strong>For Someone Else</strong>
                     <span>Invite friends to contribute secretly for Jan 1, 2027.</span>
                   </button>
                   <button
                     type="button"
                     className={`choice-tile ${capsuleType === "self" ? "is-selected" : ""}`}
-                    onClick={() => setCapsuleType("self")}
+                    onClick={() => {
+                      setCapsuleType("self");
+                      if (error) setError(null);
+                    }}
                   >
                     <span className="active-card-dot" aria-hidden="true" />
-                    <span className="archival-kicker">PERSONAL EDITION</span>
+                    <span className="archival-kicker">Personal edition</span>
                     <strong>For Myself</strong>
                     <span>Gather 2026 photographs, notes, and wishes to revisit.</span>
                   </button>
                 </div>
 
                 <label className="archival-field">
-                  <span>Your Name</span>
+                  <span>Your name</span>
                   <input
                     type="text"
                     className="glass-input"
                     maxLength={LIMITS.MAX_NAME_CHARS}
                     value={creatorName}
-                    onChange={(e) => setCreatorName(e.target.value)}
+                    onChange={(e) => {
+                      setCreatorName(e.target.value);
+                      if (error) setError(null);
+                    }}
                     placeholder="Your display name"
                   />
                 </label>
 
                 {capsuleType === "gift" && (
                   <label className="archival-field">
-                    <span>Recipient Name</span>
+                    <span>Recipient name</span>
                     <input
                       type="text"
                       className="glass-input"
                       maxLength={LIMITS.MAX_NAME_CHARS}
                       value={recipientName}
-                      onChange={(e) => setRecipientName(e.target.value)}
+                      onChange={(e) => {
+                        setRecipientName(e.target.value);
+                        if (error) setError(null);
+                      }}
                       placeholder="Who opens this capsule?"
                     />
                   </label>
@@ -591,28 +633,31 @@ export function CreateCapsuleDrawer({
 
                 <label className="archival-field">
                   <div className="label-split">
-                    <span>Opening Greeting</span>
-                    <span className="mono-num">
-                      {greetingMessage.length}/{LIMITS.MAX_GREETING_CHARS}
-                    </span>
+                    <span>Opening greeting</span>
+                    <bdi dir="ltr" className="mono-num">
+                      {formatNumber(greetingMessage.length)}/{formatNumber(LIMITS.MAX_GREETING_CHARS)}
+                    </bdi>
                   </div>
                   <textarea
                     rows={3}
                     className="glass-input"
                     maxLength={LIMITS.MAX_GREETING_CHARS}
                     value={greetingMessage}
-                    onChange={(e) => setGreetingMessage(e.target.value)}
+                    onChange={(e) => {
+                      setGreetingMessage(e.target.value);
+                      if (error) setError(null);
+                    }}
                   />
                 </label>
 
                 <div className="archival-divider-row">
-                  <span className="archival-kicker">HARDWARE FINISH</span>
+                  <span className="archival-kicker">Hardware finish</span>
                   <button
                     type="button"
                     className="hud-link"
                     onClick={() => setShowAdvancedFinish((v) => !v)}
                   >
-                    {showAdvancedFinish ? "Hide Finish Options" : "Customize Finish"}
+                    {showAdvancedFinish ? "Hide finish options" : "Customize finish"}
                   </button>
                 </div>
 
@@ -650,10 +695,10 @@ export function CreateCapsuleDrawer({
             {step === 1 && (
               <div className="archival-stack">
                 <div className="chamber-step-head">
-                  <span className="archival-kicker">CHAMBER 01 · MEMORY SLIDE</span>
+                  <span className="archival-kicker">Chamber 01 · Memory slide</span>
                   <p className="stone-copy">
-                    Upload 1–2 photographs from 2026 to mount them live inside the upper optical
-                    chamber, or skip to let friends add photos later.
+                    Upload 1–2 photographs from 2026 to mount them inside the upper optical chamber,
+                    or skip to let friends add photos later.
                   </p>
                 </div>
 
@@ -682,19 +727,19 @@ export function CreateCapsuleDrawer({
                         e.target.value = "";
                       }}
                     />
-                    <div className="dropzone-icon-ring">
-                      <ImagePlus size={18} strokeWidth={1.5} />
+                    <div className="dropzone-icon-ring" aria-hidden="true">
+                      <ImagePlus size={18} strokeWidth={1.5} absoluteStrokeWidth />
                     </div>
                     <span className="stone-copy">
-                      Select up to {LIMITS.MAX_MEMORY_PHOTOS - stagedPhotos.length} photo(s) · JPEG,
-                      PNG, WebP
+                      Select up to {formatCount(remainingPhotos, "photo", "photos")} · JPEG, PNG,
+                      WebP
                     </span>
                     <GlassButton
                       size="sm"
                       {...SECONDARY_SMOKED_GLASS}
                       onClick={() => fileInputRef.current?.click()}
                     >
-                      Mount 2026 Photos
+                      Mount 2026 photos
                     </GlassButton>
                   </div>
                 )}
@@ -712,7 +757,7 @@ export function CreateCapsuleDrawer({
                               aria-label={`Remove photo ${idx + 1}`}
                               onClick={() => removePhoto(item.id)}
                             >
-                              <Trash2 size={13} strokeWidth={1.5} />
+                              <Trash2 size={13} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
                             </GlassButton>
                           </div>
                         </div>
@@ -740,10 +785,10 @@ export function CreateCapsuleDrawer({
             {step === 2 && (
               <div className="archival-stack">
                 <div className="chamber-step-head">
-                  <span className="archival-kicker">CHAMBER 02 · SEALED NOTE</span>
+                  <span className="archival-kicker">Chamber 02 · Sealed note</span>
                   <p className="stone-copy">
-                    Write a private note (emoji supported) to seal under the vermilion wax stamp in
-                    Chamber 02, or skip for later.
+                    Write a private note to seal under the vermilion wax stamp in Chamber 02, or
+                    skip for later.
                   </p>
                 </div>
 
@@ -772,10 +817,10 @@ export function CreateCapsuleDrawer({
 
                 <label className="archival-field">
                   <div className="label-split">
-                    <span>Private Letter (Optional)</span>
-                    <span className="mono-num">
-                      {noteMessage.length}/{LIMITS.MAX_MYSTERY_CHARS}
-                    </span>
+                    <span>Private letter (optional)</span>
+                    <bdi dir="ltr" className="mono-num">
+                      {formatNumber(noteMessage.length)}/{formatNumber(LIMITS.MAX_MYSTERY_CHARS)}
+                    </bdi>
                   </div>
                   <textarea
                     rows={5}
@@ -783,7 +828,7 @@ export function CreateCapsuleDrawer({
                     maxLength={LIMITS.MAX_MYSTERY_CHARS}
                     value={noteMessage}
                     onChange={(e) => setNoteMessage(e.target.value)}
-                    placeholder="Write something honest to unseal at midnight..."
+                    placeholder="Write something honest to unseal at midnight…"
                   />
                 </label>
               </div>
@@ -792,7 +837,7 @@ export function CreateCapsuleDrawer({
             {step === 3 && (
               <div className="archival-stack">
                 <div className="chamber-step-head">
-                  <span className="archival-kicker">CHAMBER 03 · WISH CORE</span>
+                  <span className="archival-kicker">Chamber 03 · Wish core</span>
                   <p className="stone-copy">
                     Inscribe one wish for 2027 to illuminate the frosted quartz wish core, or skip to
                     let friends add theirs.
@@ -824,10 +869,10 @@ export function CreateCapsuleDrawer({
 
                 <label className="archival-field">
                   <div className="label-split">
-                    <span>2027 Wish (Optional)</span>
-                    <span className="mono-num">
-                      {wishText.length}/{LIMITS.MAX_WISH_CHARS}
-                    </span>
+                    <span>2027 wish (optional)</span>
+                    <bdi dir="ltr" className="mono-num">
+                      {formatNumber(wishText.length)}/{formatNumber(LIMITS.MAX_WISH_CHARS)}
+                    </bdi>
                   </div>
                   <textarea
                     rows={4}
@@ -835,7 +880,7 @@ export function CreateCapsuleDrawer({
                     maxLength={LIMITS.MAX_WISH_CHARS}
                     value={wishText}
                     onChange={(e) => setWishText(e.target.value)}
-                    placeholder="One wish for the year ahead..."
+                    placeholder="One wish for the year ahead…"
                   />
                 </label>
               </div>
@@ -843,19 +888,19 @@ export function CreateCapsuleDrawer({
 
             {step === 4 && (
               <div className="archival-stack">
-                <span className="archival-kicker">FINAL ARCHIVAL SPECIFICATION</span>
+                <span className="archival-kicker">Final specification</span>
                 <div className="review-summary-box">
                   <div className="review-row">
                     <span>Recipient</span>
-                    <strong>{effectiveRecipient}</strong>
+                    <strong dir="auto">{effectiveRecipient}</strong>
                   </div>
                   <div className="review-row">
                     <span>Creator</span>
-                    <strong>{creatorName.trim()}</strong>
+                    <strong dir="auto">{creatorName.trim()}</strong>
                   </div>
                   <div className="review-row">
                     <span>Chamber 01 · Photos</span>
-                    <strong className="mono-num">{stagedPhotos.length} staged</strong>
+                    <strong className="mono-num">{formatNumber(stagedPhotos.length)} staged</strong>
                   </div>
                   <div className="review-row">
                     <span>Chamber 02 · Note</span>
@@ -870,22 +915,22 @@ export function CreateCapsuleDrawer({
                     </strong>
                   </div>
                   <div className="review-row">
-                    <span>Release Timestamp</span>
-                    <strong className="mono-num">JAN 01 2027 · 00:00 IST</strong>
+                    <span>Release time</span>
+                    <strong className="mono-num">Jan 1, 2027 · 00:00 IST</strong>
                   </div>
                 </div>
 
                 {submitting && (
                   <div className="loading-inline" role="status">
-                    <Loader2 size={15} className="spin-icon" />
-                    <span>Locking chambers and minting recovery key...</span>
+                    <Loader2 size={15} strokeWidth={1.5} absoluteStrokeWidth className="spin-icon" aria-hidden="true" />
+                    <span>Locking chambers and minting recovery key…</span>
                   </div>
                 )}
               </div>
             )}
 
             {error && (
-              <p className="form-error" role="alert">
+              <p ref={errorRef} tabIndex={-1} className="form-error focus:outline-none" role="alert">
                 {error}
               </p>
             )}
@@ -897,7 +942,7 @@ export function CreateCapsuleDrawer({
                   pendingLabel="Sealing"
                   successLabel="Sealed"
                   errorLabel="Try again"
-                  fillClassName="bg-[#D95D39] text-[#F1EFEA]"
+                  fillClassName="bg-[#B84424] text-[#F1EFEA]"
                   onConfirm={handleSealCapsule}
                 >
                   Slide to seal until 2027
@@ -910,13 +955,23 @@ export function CreateCapsuleDrawer({
                 size="md"
                 {...SECONDARY_SMOKED_GLASS}
                 disabled={step === 0 || submitting}
+                icon={
+                  <ArrowLeft
+                    size={15}
+                    strokeWidth={2}
+                    absoluteStrokeWidth
+                    className="rtl:-scale-x-100"
+                    aria-hidden="true"
+                  />
+                }
+                iconPosition="start"
                 onClick={() => {
                   setError(null);
                   triggerMicroHaptic(6);
                   setStep((s) => Math.max(0, s - 1));
                 }}
               >
-                ← Back
+                Back
               </GlassButton>
 
               {step < STEPS.length - 1 &&
@@ -924,11 +979,21 @@ export function CreateCapsuleDrawer({
                   <GlassButton
                     size="md"
                     {...SECONDARY_SMOKED_GLASS}
+                    icon={
+                      <ArrowRight
+                        size={15}
+                        strokeWidth={2}
+                        absoluteStrokeWidth
+                        className="rtl:-scale-x-100"
+                        aria-hidden="true"
+                      />
+                    }
+                    iconPosition="end"
                     onClick={() => {
                       void handleNext().catch(() => {});
                     }}
                   >
-                    Skip →
+                    Skip
                   </GlassButton>
                 ) : (
                   <GlassActionButton

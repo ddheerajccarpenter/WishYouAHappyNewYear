@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { RELEASE_AT_ISO } from "../../shared/constants";
 import { DEFAULT_CUSTOMIZATION } from "../../shared/customization";
 import { fetchGreeting } from "../lib/api";
@@ -19,6 +19,8 @@ export function LandingPage({
   initialRecoveryCode?: string | null;
 }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
   const {
     activeChamber,
     setCapsuleCustomization,
@@ -37,6 +39,9 @@ export function LandingPage({
   const [createInitialStep, setCreateInitialStep] = useState<number>(0);
   const [manageRecoveryCode, setManageRecoveryCode] = useState<string | null>(initialRecoveryCode);
   const [sealResetKey, setSealResetKey] = useState<number>(0);
+  const [devAnchorText, setDevAnchorText] = useState<string | null>(null);
+
+  const devDataParam = import.meta.env.DEV ? searchParams.get("data") : null;
 
   useEffect(() => {
     setActiveDrawer(initialDrawer);
@@ -48,17 +53,37 @@ export function LandingPage({
 
   useEffect(() => {
     document.title = "2027 Capsule · Some moments stay.";
-    if (!activeDrawer) {
-      const preview = getPreviewChamberContent();
-      setCapsuleCustomization(DEFAULT_CUSTOMIZATION, false, false);
-      setStageContent(preview);
-      setLiveBindings({
-        photoUrls: preview.photos.map((p) => p.url),
-        noteHasText: false,
-        wishHasText: false,
+    if (activeDrawer) return;
+
+    if (import.meta.env.DEV && devDataParam) {
+      let active = true;
+      import("../dev/breakUiFixtures").then(({ getBreakUiDataset, parseBreakUiMode }) => {
+        if (!active) return;
+        const ds = getBreakUiDataset(parseBreakUiMode(devDataParam));
+        setDevAnchorText(`For ${ds.recipientName}.`);
+        setCapsuleCustomization(DEFAULT_CUSTOMIZATION, true, false);
+        setStageContent(ds.stageContent);
+        setLiveBindings({
+          photoUrls: ds.stageContent.photos.slice(0, 3).map((p) => p.url),
+          noteHasText: ds.stageContent.notes.length > 0,
+          wishHasText: ds.stageContent.wishes.length > 0,
+        });
       });
+      return () => {
+        active = false;
+      };
     }
-  }, [activeDrawer, setCapsuleCustomization, setStageContent, setLiveBindings]);
+
+    setDevAnchorText(null);
+    const preview = getPreviewChamberContent();
+    setCapsuleCustomization(DEFAULT_CUSTOMIZATION, false, false);
+    setStageContent(preview);
+    setLiveBindings({
+      photoUrls: preview.photos.map((p) => p.url),
+      noteHasText: false,
+      wishHasText: false,
+    });
+  }, [activeDrawer, devDataParam, setCapsuleCustomization, setStageContent, setLiveBindings]);
 
   useEffect(() => {
     let active = true;
@@ -82,7 +107,7 @@ export function LandingPage({
     setActiveChamber(null);
     setExploded(false);
     setSealResetKey((n) => n + 1);
-    if (window.location.pathname === "/create" || window.location.pathname === "/manage") {
+    if (location.pathname === "/create" || location.pathname === "/manage") {
       navigate("/", { replace: true });
     }
   };
@@ -102,7 +127,7 @@ export function LandingPage({
   return (
     <div className="observatory-page">
       <ObservatoryHud
-        anchorText="Some moments stay."
+        anchorText={devAnchorText ?? "Some moments stay."}
         unlockAt={releaseAt}
         serverTimeMs={serverTimeMs}
         onWordmarkClick={() => {

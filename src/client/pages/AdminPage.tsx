@@ -7,6 +7,7 @@ import {
   Camera,
   Eye,
   Flag,
+  Layers,
   LayoutDashboard,
   Lock,
   LogOut,
@@ -15,7 +16,7 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
+  Star,
   Users,
 } from "lucide-react";
 import type { AdminOverviewResponse } from "../../shared/contracts";
@@ -37,6 +38,7 @@ import {
   patchAdminCapsule,
   patchAdminModeration,
 } from "../lib/api";
+import { formatNumber, formatTimestamp } from "../lib/format";
 import {
   DANGER_SMOKED_GLASS,
   PRIMARY_VERMILION_GLASS,
@@ -61,10 +63,10 @@ const NAV_ITEMS: Array<{ id: AdminSection; label: string; icon: typeof LayoutDas
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "capsules", label: "Capsules", icon: Box },
   { id: "contributors", label: "Contributors", icon: Users },
-  { id: "contributions", label: "Contributions", icon: Sparkles },
+  { id: "contributions", label: "Contributions", icon: Layers },
   { id: "memories", label: "Memory uploads", icon: Camera },
   { id: "mystery", label: "Mystery messages", icon: Mail },
-  { id: "wishes", label: "Wish entries", icon: Sparkles },
+  { id: "wishes", label: "Wish entries", icon: Star },
   { id: "moderation", label: "Moderation", icon: Flag },
   { id: "security", label: "Security logs", icon: ShieldAlert },
   { id: "health", label: "System health", icon: Activity },
@@ -363,9 +365,10 @@ export function AdminPage() {
                 size="md"
                 {...PRIMARY_VERMILION_GLASS}
                 disabled={loggingIn}
+                icon={<Lock size={15} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />}
+                iconPosition="start"
               >
-                <Lock size={15} />
-                <span>{loggingIn ? "Releasing..." : "Release Previous Tabs & Open Here"}</span>
+                {loggingIn ? "Releasing…" : "Release tabs & sign in"}
               </GlassButton>
             </form>
           </div>
@@ -379,10 +382,10 @@ export function AdminPage() {
       <GlassSurfaceProvider surface="hybrid">
         <section className="page-container narrow-container">
           <div className="auth-vault-card glass-sheet">
-            <div className="experience-icon">
-              <ShieldCheck size={20} strokeWidth={1.6} />
+            <div className="experience-icon" aria-hidden="true">
+              <ShieldCheck size={20} strokeWidth={1.5} absoluteStrokeWidth />
             </div>
-            <p className="eyebrow-tag">Operations Console</p>
+            <p className="eyebrow-tag">Operations console</p>
             <h1 className="section-title">Admin Authentication</h1>
             <p className="muted-copy">
               Sign in with your administrator ID and password. Maximum 2 concurrent admin pages can be
@@ -395,19 +398,25 @@ export function AdminPage() {
                   type="email"
                   className="glass-input"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (loginError) setLoginError(null);
+                  }}
                   placeholder="admin@domain"
                   autoComplete="username"
                   required
                 />
               </label>
               <label className="field-label">
-                <span>Admin Password</span>
+                <span>Admin password</span>
                 <input
                   type="password"
                   className="glass-input"
                   value={passcode}
-                  onChange={(e) => setPasscode(e.target.value)}
+                  onChange={(e) => {
+                    setPasscode(e.target.value);
+                    if (loginError) setLoginError(null);
+                  }}
                   placeholder="Enter admin password"
                   autoComplete="current-password"
                   required
@@ -419,9 +428,10 @@ export function AdminPage() {
                 size="md"
                 {...PRIMARY_VERMILION_GLASS}
                 disabled={loggingIn}
+                icon={<Lock size={15} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />}
+                iconPosition="start"
               >
-                <Lock size={15} />
-                <span>{loggingIn ? "Verifying..." : "Enter Admin Dashboard"}</span>
+                {loggingIn ? "Verifying…" : "Enter admin dashboard"}
               </GlassButton>
             </form>
           </div>
@@ -446,17 +456,20 @@ export function AdminPage() {
       <section className="page-container admin-layout">
         <aside className="admin-sidebar" aria-label="Admin sections">
           <div className="admin-sidebar-head">
-            <span className="eyebrow-tag">Admin · {activePages}/2 Pages</span>
+            <span className="eyebrow-tag">
+              Admin · <bdi dir="ltr" className="mono-num">{activePages}/2</bdi> pages
+            </span>
             <GlassButton
               size="sm"
               {...SECONDARY_SMOKED_GLASS}
+              icon={<LogOut size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />}
+              iconPosition="start"
               onClick={async () => {
                 await adminLogout();
                 setAuthenticated(false);
               }}
             >
-              <LogOut size={14} />
-              <span>Sign Out</span>
+              Sign out
             </GlassButton>
           </div>
         <nav className="admin-nav">
@@ -473,7 +486,7 @@ export function AdminPage() {
                   setStatusFilter("all");
                 }}
               >
-                <Icon size={15} strokeWidth={1.75} />
+                <Icon size={15} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
                 <span>{item.label}</span>
               </button>
             );
@@ -481,7 +494,7 @@ export function AdminPage() {
         </nav>
       </aside>
 
-      <div className="admin-main">
+      <div className="admin-main min-w-0">
         <div className="admin-toolbar">
           <h1 className="section-title">
             {NAV_ITEMS.find((i) => i.id === section)?.label ?? "Admin"}
@@ -489,7 +502,7 @@ export function AdminPage() {
           <div className="admin-toolbar-controls">
             {section !== "overview" && section !== "health" && (
               <label className="search-input-wrap">
-                <Search size={14} />
+                <Search size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
                 <input
                   type="search"
                   aria-label="Search records"
@@ -498,13 +511,18 @@ export function AdminPage() {
                     setSearch(e.target.value);
                     setPage(1);
                   }}
-                  placeholder="Search ID, name, message..."
+                  placeholder="Search ID, name, message…"
                 />
               </label>
             )}
-            <GlassButton size="sm" {...SECONDARY_SMOKED_GLASS} onClick={loadSectionData}>
-              <RefreshCw size={14} />
-              <span>Refresh</span>
+            <GlassButton
+              size="sm"
+              {...SECONDARY_SMOKED_GLASS}
+              icon={<RefreshCw size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />}
+              iconPosition="start"
+              onClick={loadSectionData}
+            >
+              Refresh
             </GlassButton>
           </div>
         </div>
@@ -515,36 +533,36 @@ export function AdminPage() {
           <div className="admin-overview-grid">
             <div className="telemetry-grid">
               <div className="telemetry-cell">
-                <span>Capsules Created</span>
-                <strong className="mono-num">{overview.totals.capsules}</strong>
+                <span>Capsules created</span>
+                <strong className="mono-num">{formatNumber(overview.totals.capsules)}</strong>
               </div>
               <div className="telemetry-cell">
-                <span>Unlocked Capsules</span>
-                <strong className="mono-num">{overview.totals.unlockedCapsules}</strong>
+                <span>Unlocked capsules</span>
+                <strong className="mono-num">{formatNumber(overview.totals.unlockedCapsules)}</strong>
               </div>
               <div className="telemetry-cell">
                 <span>Contributors</span>
-                <strong className="mono-num">{overview.totals.contributors}</strong>
+                <strong className="mono-num">{formatNumber(overview.totals.contributors)}</strong>
               </div>
               <div className="telemetry-cell">
-                <span>Memory Photos (R2)</span>
-                <strong className="mono-num">{overview.totals.memoryPhotos}</strong>
+                <span>Memory photos (R2)</span>
+                <strong className="mono-num">{formatNumber(overview.totals.memoryPhotos)}</strong>
               </div>
               <div className="telemetry-cell">
-                <span>Mystery Boxes</span>
-                <strong className="mono-num">{overview.totals.mysteryBoxes}</strong>
+                <span>Mystery boxes</span>
+                <strong className="mono-num">{formatNumber(overview.totals.mysteryBoxes)}</strong>
               </div>
               <div className="telemetry-cell">
-                <span>Wish Jar Entries</span>
-                <strong className="mono-num">{overview.totals.wishes}</strong>
+                <span>Wish jar entries</span>
+                <strong className="mono-num">{formatNumber(overview.totals.wishes)}</strong>
               </div>
               <div className="telemetry-cell">
-                <span>Revoked Invites</span>
-                <strong className="mono-num">{overview.totals.revokedInvitations}</strong>
+                <span>Revoked invites</span>
+                <strong className="mono-num">{formatNumber(overview.totals.revokedInvitations)}</strong>
               </div>
               <div className="telemetry-cell">
-                <span>Security Events (24h)</span>
-                <strong className="mono-num">{overview.totals.securityEvents24h}</strong>
+                <span>Security events (24h)</span>
+                <strong className="mono-num">{formatNumber(overview.totals.securityEvents24h)}</strong>
               </div>
             </div>
           </div>
@@ -603,10 +621,10 @@ export function AdminPage() {
                   {capsulesData?.items.map((cap) => (
                     <tr key={cap.id}>
                       <td>
-                        <strong>{cap.recipientName}</strong>
+                        <strong dir="auto">{cap.recipientName}</strong>
                         <div className="table-sub mono-num">{cap.id.slice(0, 8)}</div>
                       </td>
-                      <td>{cap.creatorName}</td>
+                      <td dir="auto">{cap.creatorName}</td>
                       <td>
                         <span className="badge-subtle">
                           {cap.shareStatus}
@@ -614,17 +632,19 @@ export function AdminPage() {
                         </span>
                       </td>
                       <td className="mono-num">
-                        {cap.counts.memories}M / {cap.counts.mysteryBoxes}B / {cap.counts.wishes}W
+                        {formatNumber(cap.counts.memories)}M / {formatNumber(cap.counts.mysteryBoxes)}B /{" "}
+                        {formatNumber(cap.counts.wishes)}W
                       </td>
                       <td>{cap.isUnlocked ? "Unlocked" : "Sealed"}</td>
                       <td>
                         <GlassButton
                           size="sm"
                           {...SECONDARY_SMOKED_GLASS}
+                          icon={<Eye size={13} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />}
+                          iconPosition="start"
                           onClick={() => handleInspectCapsule(cap.id)}
                         >
-                          <Eye size={13} />
-                          <span>Inspect</span>
+                          Inspect
                         </GlassButton>
                       </td>
                     </tr>
@@ -655,11 +675,11 @@ export function AdminPage() {
                 )}
                 {contributorsData?.items.map((c) => (
                   <tr key={c.id}>
-                    <td>{c.displayName}</td>
-                    <td>{c.recipientName}</td>
+                    <td dir="auto">{c.displayName}</td>
+                    <td dir="auto">{c.recipientName}</td>
                     <td>{c.isAnonymous ? "Yes" : "No"}</td>
                     <td className="mono-num">{c.ipHash ?? "—"}</td>
-                    <td className="mono-num">{new Date(c.createdAt).toLocaleString()}</td>
+                    <td className="mono-num">{formatTimestamp(c.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -816,7 +836,7 @@ export function AdminPage() {
                       <td>{log.actor_type}</td>
                       <td className="mono-num">{log.capsule_id ? log.capsule_id.slice(0, 8) : "—"}</td>
                       <td className="mono-num">{log.ip_hash ?? "—"}</td>
-                      <td className="mono-num">{new Date(log.created_at).toLocaleString()}</td>
+                      <td className="mono-num">{formatTimestamp(log.created_at)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -829,7 +849,9 @@ export function AdminPage() {
           <div className="telemetry-grid">
             <div className="telemetry-cell">
               <span>D1 SQLite</span>
-              <strong>{healthData.dbOk ? `Healthy (${healthData.dbLatencyMs} ms)` : "Unreachable"}</strong>
+              <strong>
+                {healthData.dbOk ? `Healthy (${formatNumber(healthData.dbLatencyMs)} ms)` : "Unreachable"}
+              </strong>
             </div>
             <div className="telemetry-cell">
               <span>R2 Media Bucket</span>
@@ -838,7 +860,9 @@ export function AdminPage() {
             <div className="telemetry-cell">
               <span>3D Studio Renderer</span>
               <strong className="mono-num">
-                {metrics.webglSupported ? `${metrics.fps} FPS (${metrics.avgFrameMs} ms)` : "Static Fallback"}
+                {metrics.webglSupported
+                  ? `${formatNumber(metrics.fps)} FPS (${metrics.avgFrameMs} ms)`
+                  : "Static Fallback"}
               </strong>
             </div>
             <div className="telemetry-cell">
@@ -858,9 +882,9 @@ export function AdminPage() {
             >
               Previous
             </GlassButton>
-            <span className="mono-num">
-              Page {page} of {totalPages}
-            </span>
+            <bdi dir="ltr" className="mono-num">
+              Page {formatNumber(page)} of {formatNumber(totalPages)}
+            </bdi>
             <GlassButton
               size="sm"
               {...SECONDARY_SMOKED_GLASS}
@@ -887,18 +911,18 @@ export function AdminPage() {
               </div>
               <div className="review-row">
                 <span>Recipient</span>
-                <strong>{selectedCapsule.recipientName}</strong>
+                <strong dir="auto">{selectedCapsule.recipientName}</strong>
               </div>
               <div className="review-row">
                 <span>Creator</span>
-                <strong>{selectedCapsule.creatorName}</strong>
+                <strong dir="auto">{selectedCapsule.creatorName}</strong>
               </div>
               <div className="review-row">
-                <span>Share Status</span>
+                <span>Share status</span>
                 <strong>{selectedCapsule.shareStatus}</strong>
               </div>
               <div className="review-row">
-                <span>Unlock Timestamp</span>
+                <span>Unlock time</span>
                 <strong className="mono-num">{selectedCapsule.unlockAt}</strong>
               </div>
             </div>

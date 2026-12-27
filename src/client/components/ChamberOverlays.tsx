@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ImageOff } from "lucide-react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassSurfaceProvider } from "@/components/liquid-glass/glass-surface";
 import { ICON_CIRCLE_SMOKED_GLASS, SECONDARY_SMOKED_GLASS } from "../lib/glassProps";
@@ -7,7 +8,9 @@ import {
   stepPhotoIndex,
   type ChamberPhotoItem,
 } from "../lib/chamberContent";
+import { formatNumber } from "../lib/format";
 import { useThreeStage } from "../three/ThreeStageProvider";
+import { useDialogFocusTrap } from "./MotionPrimitives";
 
 function CloseIcon() {
   return (
@@ -17,7 +20,7 @@ function CloseIcon() {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.6"
+      strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -36,7 +39,7 @@ function ChevronLeftIcon() {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.6"
+      strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
       className="rtl:-scale-x-100"
@@ -55,7 +58,7 @@ function ChevronRightIcon() {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.6"
+      strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
       className="rtl:-scale-x-100"
@@ -111,6 +114,21 @@ const STAR_TONE_LABELS: Record<string, string> = {
   "pale-silver": "Titanium Mist",
 };
 
+const MAX_VISIBLE_DOTS = 7;
+
+function getWindowedPhotoIndices(total: number, current: number): number[] {
+  if (total <= MAX_VISIBLE_DOTS) {
+    return Array.from({ length: total }, (_, idx) => idx);
+  }
+  const half = Math.floor(MAX_VISIBLE_DOTS / 2);
+  let start = current - half;
+  if (start < 0) start = 0;
+  if (start + MAX_VISIBLE_DOTS > total) {
+    start = total - MAX_VISIBLE_DOTS;
+  }
+  return Array.from({ length: MAX_VISIBLE_DOTS }, (_, idx) => start + idx);
+}
+
 interface PhotoSlideTransition {
   key: number;
   current: ChamberPhotoItem;
@@ -133,6 +151,8 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
   const [revealed, setRevealed] = useState(false);
   const [noteIndex, setNoteIndex] = useState(0);
   const [wishIndex, setWishIndex] = useState(0);
+  const [brokenImageKeys, setBrokenImageKeys] = useState<Record<string, boolean>>({});
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
   const photos = stageContent.photos;
   const notes = stageContent.notes;
@@ -143,6 +163,10 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
   const [photoSlide, setPhotoSlide] = useState<PhotoSlideTransition | null>(null);
   const slideSeqRef = useRef(0);
   const clearPrevTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setBrokenImageKeys({});
+  }, [stageContent]);
 
   useEffect(() => {
     if (stage !== "opened" || activeChamber !== 1 || photos.length === 0) {
@@ -237,17 +261,16 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
     [photos.length, setActivePhotoIndex, closeOpenedOverlay],
   );
 
+  const isOverlayActive =
+    !disabled && stage === "opened" && activeChamber !== null && !isTimeLocked && revealed;
+
+  useDialogFocusTrap(dialogRef, isOverlayActive, closeOpenedOverlay);
+
   useEffect(() => {
-    if (disabled || stage !== "opened" || activeChamber === null || isTimeLocked) return;
+    if (!isOverlayActive) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        closeOpenedOverlay();
-        return;
-      }
-      if (activeChamber === 1 && revealed) {
+      if (activeChamber === 1) {
         if (e.key === "ArrowRight" || e.key === " ") {
           e.preventDefault();
           stepPhoto(1);
@@ -255,7 +278,7 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
           e.preventDefault();
           stepPhoto(-1);
         }
-      } else if (activeChamber === 2 && revealed && notes.length > 1) {
+      } else if (activeChamber === 2 && notes.length > 1) {
         if (e.key === "ArrowRight") {
           e.preventDefault();
           setNoteIndex((i) => (i + 1) % notes.length);
@@ -263,7 +286,7 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
           e.preventDefault();
           setNoteIndex((i) => (i - 1 + notes.length) % notes.length);
         }
-      } else if (activeChamber === 3 && revealed && wishes.length > 1) {
+      } else if (activeChamber === 3 && wishes.length > 1) {
         if (e.key === "ArrowRight") {
           e.preventDefault();
           setWishIndex((i) => (i + 1) % wishes.length);
@@ -276,26 +299,46 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
 
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [
-    disabled,
-    stage,
-    activeChamber,
-    isTimeLocked,
-    revealed,
-    notes.length,
-    wishes.length,
-    closeOpenedOverlay,
-    stepPhoto,
-  ]);
+  }, [isOverlayActive, activeChamber, notes.length, wishes.length, stepPhoto]);
 
-  if (disabled || stage !== "opened" || activeChamber === null || isTimeLocked || !revealed) {
+  if (!isOverlayActive) {
     return null;
   }
+
+  const markBroken = (item: ChamberPhotoItem) => {
+    const key = `${item.id}:${item.url}`;
+    setBrokenImageKeys((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
+  };
+
+  const renderPhotoSlide = (item: ChamberPhotoItem, fallbackLabel: string) => {
+    const key = `${item.id}:${item.url}`;
+    if (brokenImageKeys[key] || !item.url) {
+      return (
+        <div className="photo-broken-fallback" role="img" aria-label={item.caption || fallbackLabel}>
+          <ImageOff size={24} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+          <strong>Photograph unavailable</strong>
+          <span className="stone-copy">The stored image could not be loaded.</span>
+        </div>
+      );
+    }
+    return (
+      <img
+        src={item.url}
+        alt={item.caption || fallbackLabel}
+        className="photo-viewer-img"
+        onError={() => markBroken(item)}
+      />
+    );
+  };
+
+  const visibleDots = getWindowedPhotoIndices(photos.length, safePhotoIndex);
 
   return (
     <GlassSurfaceProvider surface="hybrid">
       <div
-        className="chamber-overlay-backdrop"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="chamber-overlay-backdrop focus:outline-none"
         role="dialog"
         aria-modal="true"
         aria-label={
@@ -325,7 +368,7 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
           <div className="photo-viewer-shell">
             {photos.length === 0 ? (
               <div className="archival-empty-folio">
-                <span className="archival-kicker">CHAMBER 01 · MEMORY SLIDE</span>
+                <span className="archival-kicker">Chamber 01 · Memory slide</span>
                 <p className="stone-copy">
                   {stageContent.emptyLabels?.photos ??
                     "No photos were sealed in Chamber 01 before midnight."}
@@ -335,7 +378,7 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
                   {...SECONDARY_SMOKED_GLASS}
                   onClick={closeOpenedOverlay}
                 >
-                  Return to Chamber
+                  Return to chamber
                 </GlassButton>
               </div>
             ) : (
@@ -347,8 +390,8 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
                   tabIndex={0}
                   aria-label={
                     photos.length > 1
-                      ? `Photo ${safePhotoIndex + 1} of ${photos.length}. Click or press Space for next photo.`
-                      : `Photo 1 of 1. Click to close.`
+                      ? `Photo ${formatNumber(safePhotoIndex + 1)} of ${formatNumber(photos.length)}. Activate for next photo.`
+                      : "Photo 1 of 1. Activate to close."
                   }
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
@@ -364,11 +407,7 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
                         photoSlide.dir === 1 ? "is-exit-forward" : "is-exit-back"
                       }`}
                     >
-                      <img
-                        src={photoSlide.previous.url}
-                        alt={photoSlide.previous.caption || "Previous capsule photo"}
-                        className="photo-viewer-img"
-                      />
+                      {renderPhotoSlide(photoSlide.previous, "Previous capsule photo")}
                     </div>
                   )}
 
@@ -383,27 +422,25 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
                           : "is-enter-initial"
                       }`}
                     >
-                      <img
-                        src={photoSlide.current.url}
-                        alt={
-                          photoSlide.current.caption ||
-                          `Capsule print ${safePhotoIndex + 1}`
-                        }
-                        className="photo-viewer-img"
-                      />
+                      {renderPhotoSlide(
+                        photoSlide.current,
+                        `Capsule print ${safePhotoIndex + 1}`,
+                      )}
                     </div>
                   )}
                 </div>
 
                 <div className="photo-viewer-meta">
                   <div className="photo-viewer-stamp">
-                    <span className="mono-num photo-stamp-date">
+                    <span className="mono-num photo-stamp-date" dir="auto">
                       {photos[safePhotoIndex].dateLabel}
                     </span>
                     {photos[safePhotoIndex].caption && (
-                      <p className="photo-stamp-caption">{photos[safePhotoIndex].caption}</p>
+                      <p className="photo-stamp-caption" dir="auto">
+                        {photos[safePhotoIndex].caption}
+                      </p>
                     )}
-                    <span className="photo-stamp-author">
+                    <span className="photo-stamp-author" dir="auto">
                       {photos[safePhotoIndex].contributorName}
                     </span>
                   </div>
@@ -421,22 +458,22 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
                     )}
 
                     <div className="photo-dots-row" role="tablist" aria-label="Select photo">
-                      {photos.map((item, idx) => (
+                      {visibleDots.map((idx) => (
                         <button
-                          key={item.id}
+                          key={photos[idx].id}
                           type="button"
                           role="tab"
                           aria-selected={idx === safePhotoIndex}
-                          aria-label={`Photo ${idx + 1} of ${photos.length}`}
+                          aria-label={`Photo ${formatNumber(idx + 1)} of ${formatNumber(photos.length)}`}
                           className={`photo-dot-btn ${idx === safePhotoIndex ? "is-active" : ""}`}
                           onClick={() => setActivePhotoIndex(idx)}
                         />
                       ))}
                     </div>
 
-                    <span className="mono-num photo-count-label">
-                      {safePhotoIndex + 1} / {photos.length}
-                    </span>
+                    <bdi dir="ltr" className="mono-num photo-count-label">
+                      {formatNumber(safePhotoIndex + 1)} / {formatNumber(photos.length)}
+                    </bdi>
 
                     {photos.length > 1 && (
                       <GlassButton
@@ -460,7 +497,7 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
           <article className="note-sheet-card">
             {notes.length === 0 ? (
               <div className="note-sheet-empty">
-                <span className="archival-kicker">CHAMBER 02 · SEALED NOTE</span>
+                <span className="archival-kicker note-sheet-kicker">Chamber 02 · Sealed note</span>
                 <p className="note-empty-copy">
                   {stageContent.emptyLabels?.notes ??
                     "No notes were sealed in Chamber 02 before midnight."}
@@ -474,19 +511,23 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
                   <>
                     <header className="note-sheet-header">
                       <div className="note-sheet-crest">
-                        <span className="note-crest-mark">
+                        <span className="note-crest-mark" aria-hidden="true">
                           <WaxCrestIcon />
                         </span>
-                        <div>
-                          <span className="note-sheet-kicker">CHAMBER 02 · UNSEALED NOTE</span>
-                          <span className="mono-num note-sheet-date">{current.dateLabel}</span>
+                        <div className="min-w-0 flex-1">
+                          <span className="note-sheet-kicker">Chamber 02 · Unsealed note</span>
+                          <span className="mono-num note-sheet-date" dir="auto">
+                            {current.dateLabel}
+                          </span>
                         </div>
                       </div>
                     </header>
 
                     <div className="note-sheet-scroll">
-                      <p className="note-sheet-body">{current.message}</p>
-                      <footer className="note-sheet-signature">
+                      <p className="note-sheet-body" dir="auto">
+                        {current.message}
+                      </p>
+                      <footer className="note-sheet-signature" dir="auto">
                         <span>— {current.contributorName}</span>
                       </footer>
                     </div>
@@ -503,9 +544,9 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
                         >
                           <ChevronLeftIcon />
                         </button>
-                        <span className="mono-num">
-                          {safeIdx + 1} / {notes.length}
-                        </span>
+                        <bdi dir="ltr" className="mono-num">
+                          {formatNumber(safeIdx + 1)} / {formatNumber(notes.length)}
+                        </bdi>
                         <button
                           type="button"
                           className="viewer-nav-btn viewer-nav-btn--light"
@@ -530,12 +571,12 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
               <div className="wish-folio-cover-leaf" aria-hidden="true" />
               <header className="wish-folio-header">
                 <div className="wish-folio-emblem-row">
-                  <span className="wish-folio-star-mark">
+                  <span className="wish-folio-star-mark" aria-hidden="true">
                     <HorologicalStarIcon />
                   </span>
                   <span className="wish-folio-year">2027</span>
                 </div>
-                <span className="archival-kicker">CHAMBER 03 · WISH FOLIO</span>
+                <span className="archival-kicker">Chamber 03 · Wish folio</span>
               </header>
 
               {wishes.length === 0 ? (
@@ -552,11 +593,13 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
                   return (
                     <>
                       <div className="wish-folio-scroll">
-                        <blockquote className="wish-folio-quote">
+                        <blockquote className="wish-folio-quote" dir="auto">
                           &ldquo;{current.wishText}&rdquo;
                         </blockquote>
                         <div className="wish-folio-footer-meta">
-                          <span className="wish-folio-author">— {current.contributorName}</span>
+                          <span className="wish-folio-author" dir="auto">
+                            — {current.contributorName}
+                          </span>
                           <span className="wish-folio-tone-badge">
                             {STAR_TONE_LABELS[current.starTone] ?? "Amber Core"}
                           </span>
@@ -575,9 +618,9 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
                           >
                             <ChevronLeftIcon />
                           </GlassButton>
-                          <span className="mono-num">
-                            {safeIdx + 1} / {wishes.length}
-                          </span>
+                          <bdi dir="ltr" className="mono-num">
+                            {formatNumber(safeIdx + 1)} / {formatNumber(wishes.length)}
+                          </bdi>
                           <GlassButton
                             size="sm"
                             {...ICON_CIRCLE_SMOKED_GLASS}

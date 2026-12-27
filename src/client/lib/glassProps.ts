@@ -3,7 +3,7 @@ export const PRIMARY_VERMILION_GLASS = {
   surface: "liquid" as const,
   tint: 0.44,
   className:
-    "[--glass-tint:#D95D39] no-underline border border-[#D95D39]/55 bg-[#D95D39]/45 text-[#F1EFEA]",
+    "[--glass-tint:#B84424] no-underline border border-[#D95D39]/55 bg-[#B84424]/72 text-[#F1EFEA]",
 };
 
 export const SECONDARY_SMOKED_GLASS = {

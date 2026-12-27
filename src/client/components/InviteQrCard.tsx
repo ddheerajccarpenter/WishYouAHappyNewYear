@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { renderSVG } from "uqr";
+import { encode, renderSVG } from "uqr";
 import { Download } from "lucide-react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { SECONDARY_SMOKED_GLASS } from "../lib/glassProps";
@@ -11,16 +11,30 @@ export function InviteQrCard({
   invitationUrl: string;
   recipientName: string;
 }) {
-  const svgMarkup = useMemo(() => {
-    return renderSVG(invitationUrl, {
+  const qrModel = useMemo(() => {
+    const encoded = encode(invitationUrl, { ecc: "M", border: 2 });
+    const rects: string[] = [];
+    const size = encoded.size;
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        if (encoded.data[y]?.[x]) {
+          rects.push(`M${x},${y}h1v1h-1z`);
+        }
+      }
+    }
+    return {
+      size,
+      pathData: rects.join(""),
+    };
+  }, [invitationUrl]);
+
+  const handleDownloadQrPng = () => {
+    const svgMarkup = renderSVG(invitationUrl, {
       ecc: "M",
       border: 2,
       blackColor: "#0A0B0E",
       whiteColor: "#F1EFEA",
     });
-  }, [invitationUrl]);
-
-  const handleDownloadQrPng = () => {
     const svgBlob = new Blob([svgMarkup], { type: "image/svg+xml;charset=utf-8" });
     const url = URL.createObjectURL(svgBlob);
     const img = new Image();
@@ -45,21 +59,28 @@ export function InviteQrCard({
 
   return (
     <div className="qr-invite-widget">
-      <div
-        className="qr-svg-frame"
-        aria-label={`QR code for ${recipientName}'s invitation link`}
-        dangerouslySetInnerHTML={{ __html: svgMarkup }}
-      />
+      <div className="qr-svg-frame">
+        <svg
+          viewBox={`0 0 ${qrModel.size} ${qrModel.size}`}
+          role="img"
+          aria-label={`QR code for ${recipientName}'s invitation link`}
+          shapeRendering="crispEdges"
+        >
+          <rect width={qrModel.size} height={qrModel.size} fill="#F1EFEA" />
+          <path d={qrModel.pathData} fill="#0A0B0E" />
+        </svg>
+      </div>
       <div className="qr-invite-meta">
-        <strong>Scannable Invitation QR</strong>
+        <strong>Scannable invitation QR</strong>
         <span>Shares public invite only — zero owner credentials included.</span>
         <GlassButton
           size="sm"
           {...SECONDARY_SMOKED_GLASS}
+          icon={<Download size={13} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />}
+          iconPosition="start"
           onClick={handleDownloadQrPng}
         >
-          <Download size={13} strokeWidth={1.5} />
-          <span>Download QR (PNG)</span>
+          Download QR (PNG)
         </GlassButton>
       </div>
     </div>

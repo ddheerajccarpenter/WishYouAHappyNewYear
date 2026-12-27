@@ -238,21 +238,21 @@ export function getPreviewChamberContent(): ChamberStageContent {
       id: "preview-photo-1",
       url: renderSamplePrintDataUrl(0),
       caption: "Dusk above the valley ridge",
-      dateLabel: "01 · OCT 2026",
+      dateLabel: "01 · Oct 2026",
       contributorName: "Aarav",
     },
     {
       id: "preview-photo-2",
       url: renderSamplePrintDataUrl(1),
       caption: "Afternoon window light, atelier",
-      dateLabel: "02 · NOV 2026",
+      dateLabel: "02 · Nov 2026",
       contributorName: "Meera",
     },
     {
       id: "preview-photo-3",
       url: renderSamplePrintDataUrl(2),
       caption: "Harbor reflections before midnight",
-      dateLabel: "03 · DEC 2026",
+      dateLabel: "03 · Dec 2026",
       contributorName: "Kabir",
     },
   ];
@@ -261,10 +261,10 @@ export function getPreviewChamberContent(): ChamberStageContent {
     {
       id: "preview-note-1",
       contributorName: "Aarav",
-      dateLabel: "DEC 31 · 2026",
+      dateLabel: "Dec 31, 2026",
       envelopeStyle: "ivory-wax",
       message:
-        "To the evenings we lingered longer than planned, the quiet walks home, and the small promises that carried us through 2026. ✨\n\nKeep this tucked somewhere safe—we made it to midnight.",
+        "To the evenings we lingered longer than planned, the quiet walks home, and the small promises that carried us through 2026.\n\nKeep this tucked somewhere safe — we made it to midnight.",
     },
   ];
 

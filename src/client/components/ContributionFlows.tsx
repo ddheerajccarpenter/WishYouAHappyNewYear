@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
+  ArrowRight,
   Check,
+  ImageOff,
   ImagePlus,
   Lock,
   MailOpen,
@@ -29,6 +31,7 @@ import {
   submitMysteryBox,
   submitWish,
 } from "../lib/api";
+import { formatCount, formatNumber } from "../lib/format";
 import { ICON_CIRCLE_SMOKED_GLASS, PRIMARY_VERMILION_GLASS, SECONDARY_SMOKED_GLASS } from "../lib/glassProps";
 import { useThreeStage } from "../three/ThreeStageProvider";
 import { AccessibleModal } from "./MotionPrimitives";
@@ -52,6 +55,8 @@ const WISH_TONE_PILLS = [
   { key: "pale-silver", label: "Titanium Mist", swatch: "#C7C4BC" },
 ] as const;
 
+const COLLECTION_PAGE_SIZE = 24;
+
 export function MemoryContributionModal({
   isOpen,
   onClose,
@@ -69,6 +74,7 @@ export function MemoryContributionModal({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
   const replaceTargetIdRef = useRef<string | null>(null);
+  const errorRef = useRef<HTMLParagraphElement | null>(null);
 
   const [displayName, setDisplayName] = useState("");
   const [isAnonymous, setIsAnonymous] = useState(false);
@@ -90,6 +96,10 @@ export function MemoryContributionModal({
   }, [isOpen, photos, setActiveChamber, setLiveBindings]);
 
   useEffect(() => {
+    if (error) errorRef.current?.focus();
+  }, [error]);
+
+  useEffect(() => {
     return () => {
       for (const p of photos) {
         URL.revokeObjectURL(p.previewUrl);
@@ -103,7 +113,7 @@ export function MemoryContributionModal({
     const next = [...photos];
     for (const file of Array.from(incoming)) {
       if (next.length >= LIMITS.MAX_MEMORY_PHOTOS) {
-        setError(`Up to ${LIMITS.MAX_MEMORY_PHOTOS} photos can be mounted per submission.`);
+        setError(`Up to ${formatCount(LIMITS.MAX_MEMORY_PHOTOS, "photo", "photos")} can be mounted per submission.`);
         break;
       }
       if (!LIMITS.ALLOWED_IMAGE_MIME_TYPES.includes(file.type as "image/jpeg" | "image/png" | "image/webp")) {
@@ -199,6 +209,8 @@ export function MemoryContributionModal({
     onClose();
   };
 
+  const remaining = LIMITS.MAX_MEMORY_PHOTOS - photos.length;
+
   return (
     <AccessibleModal
       isOpen={isOpen}
@@ -209,15 +221,15 @@ export function MemoryContributionModal({
       <GlassSurfaceProvider surface="hybrid">
         {successCounts ? (
           <div className="confirmation-panel">
-            <div className="confirmation-badge">
-              <Check size={18} strokeWidth={1.6} />
+            <div className="confirmation-badge" aria-hidden="true">
+              <Check size={18} strokeWidth={1.75} absoluteStrokeWidth />
             </div>
             <h3>Mounted inside Chamber 01</h3>
             <p className="stone-copy">
               Your 2026 photographs stay privately sealed until January 1, 2027, 00:00 IST.
             </p>
             <GlassButton size="md" {...PRIMARY_VERMILION_GLASS} onClick={resetAndClose}>
-              Return to Capsule
+              Return to capsule
             </GlassButton>
           </div>
         ) : (
@@ -229,19 +241,22 @@ export function MemoryContributionModal({
 
             <div className="field-row-2">
               <label className="archival-field">
-                <span>Your Name</span>
+                <span>Your name</span>
                 <input
                   type="text"
                   className="glass-input"
                   disabled={isAnonymous}
                   maxLength={LIMITS.MAX_NAME_CHARS}
                   value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
+                  onChange={(e) => {
+                    setDisplayName(e.target.value);
+                    if (error) setError(null);
+                  }}
                   placeholder={isAnonymous ? "A Friend" : "How they know you"}
                 />
               </label>
               <label className="archival-field">
-                <span>Date (Optional)</span>
+                <span>Date (optional)</span>
                 <input
                   type="date"
                   className="glass-input"
@@ -257,7 +272,10 @@ export function MemoryContributionModal({
                 theme="dark"
                 color="#D95D39"
                 checked={isAnonymous}
-                onChange={setIsAnonymous}
+                onChange={(checked) => {
+                  setIsAnonymous(checked);
+                  if (error) setError(null);
+                }}
                 label='Sign anonymously as "A Friend"'
               />
             </div>
@@ -287,11 +305,11 @@ export function MemoryContributionModal({
                     e.target.value = "";
                   }}
                 />
-                <div className="dropzone-icon-ring">
-                  <ImagePlus size={18} strokeWidth={1.5} />
+                <div className="dropzone-icon-ring" aria-hidden="true">
+                  <ImagePlus size={18} strokeWidth={1.5} absoluteStrokeWidth />
                 </div>
                 <span className="stone-copy">
-                  Drop up to {LIMITS.MAX_MEMORY_PHOTOS - photos.length} photograph(s) · JPEG, PNG,
+                  Drop up to {formatCount(remaining, "photograph", "photographs")} · JPEG, PNG,
                   WebP (max 8 MB)
                 </span>
                 <GlassButton
@@ -299,7 +317,7 @@ export function MemoryContributionModal({
                   {...SECONDARY_SMOKED_GLASS}
                   onClick={() => fileInputRef.current?.click()}
                 >
-                  Select Photographs
+                  Select photographs
                 </GlassButton>
               </div>
             )}
@@ -332,7 +350,7 @@ export function MemoryContributionModal({
                             replaceInputRef.current?.click();
                           }}
                         >
-                          <Replace size={13} strokeWidth={1.5} />
+                          <Replace size={13} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
                         </GlassButton>
                         <GlassButton
                           size="sm"
@@ -340,7 +358,7 @@ export function MemoryContributionModal({
                           aria-label={`Remove photo ${idx + 1}`}
                           onClick={() => removePhoto(item.id)}
                         >
-                          <Trash2 size={13} strokeWidth={1.5} />
+                          <Trash2 size={13} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
                         </GlassButton>
                       </div>
                     </div>
@@ -364,12 +382,12 @@ export function MemoryContributionModal({
             {uploadProgress !== null && (
               <div className="upload-progress" aria-live="polite">
                 <div className="upload-progress-bar" style={{ width: `${uploadProgress}%` }} />
-                <span>Uploading ({uploadProgress}%)</span>
+                <span className="mono-num">Uploading ({formatNumber(uploadProgress)}%)</span>
               </div>
             )}
 
             {error && (
-              <p className="form-error" role="alert">
+              <p ref={errorRef} tabIndex={-1} className="form-error focus:outline-none" role="alert">
                 {error}
               </p>
             )}
@@ -383,8 +401,20 @@ export function MemoryContributionModal({
                 size="md"
                 {...PRIMARY_VERMILION_GLASS}
                 disabled={uploadProgress !== null}
+                icon={
+                  uploadProgress === null ? (
+                    <ArrowRight
+                      size={15}
+                      strokeWidth={2}
+                      absoluteStrokeWidth
+                      className="rtl:-scale-x-100"
+                      aria-hidden="true"
+                    />
+                  ) : undefined
+                }
+                iconPosition="end"
               >
-                {uploadProgress !== null ? "Sealing..." : "Mount in Chamber 01 →"}
+                {uploadProgress !== null ? "Sealing…" : "Mount in Chamber 01"}
               </GlassButton>
             </div>
           </form>
@@ -415,6 +445,7 @@ export function MysteryBoxModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sealed, setSealed] = useState(false);
+  const errorRef = useRef<HTMLParagraphElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -425,6 +456,10 @@ export function MysteryBoxModal({
       wishHasText: false,
     });
   }, [isOpen, message, setActiveChamber, setLiveBindings]);
+
+  useEffect(() => {
+    if (error) errorRef.current?.focus();
+  }, [error]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -473,11 +508,11 @@ export function MysteryBoxModal({
       <GlassSurfaceProvider surface="hybrid">
         {sealed ? (
           <div className="confirmation-panel">
-            <div className="confirmation-badge is-vermilion">
-              <Lock size={18} strokeWidth={1.6} />
+            <div className="confirmation-badge is-vermilion" aria-hidden="true">
+              <Lock size={18} strokeWidth={1.75} absoluteStrokeWidth />
             </div>
-            <h3>Wax-Sealed in Chamber 02</h3>
-            <p className="stone-copy">
+            <h3>Wax-sealed in Chamber 02</h3>
+            <p className="stone-copy" dir="auto">
               Your note stays private inside {recipientName}&apos;s capsule until midnight on Jan 1,
               2027.
             </p>
@@ -488,7 +523,7 @@ export function MysteryBoxModal({
         ) : (
           <form onSubmit={handleSubmit} className="archival-stack">
             <div className={`mystery-envelope-preview style-${envelopeStyle}`}>
-              <span className="badge-vermilion">WAX SEAL 2027</span>
+              <span className="badge-vermilion">Wax seal 2027</span>
               <span>Sealed folio · Unlocks at midnight IST</span>
             </div>
 
@@ -516,15 +551,18 @@ export function MysteryBoxModal({
             </div>
 
             <label className="archival-field">
-              <span>Your Name</span>
+              <span>Your name</span>
               <input
                 type="text"
                 className="glass-input"
                 disabled={isAnonymous}
                 maxLength={LIMITS.MAX_NAME_CHARS}
                 value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder={isAnonymous ? "Anonymous" : "Signed by..."}
+                onChange={(e) => {
+                  setDisplayName(e.target.value);
+                  if (error) setError(null);
+                }}
+                placeholder={isAnonymous ? "Anonymous" : "Signed by…"}
               />
             </label>
 
@@ -534,30 +572,36 @@ export function MysteryBoxModal({
                 theme="dark"
                 color="#D95D39"
                 checked={isAnonymous}
-                onChange={setIsAnonymous}
+                onChange={(checked) => {
+                  setIsAnonymous(checked);
+                  if (error) setError(null);
+                }}
                 label="Keep sender anonymous"
               />
             </div>
 
             <label className="archival-field">
               <div className="label-split">
-                <span>Sealed Note (Emoji Supported)</span>
-                <span className="mono-num">
-                  {message.length}/{LIMITS.MAX_MYSTERY_CHARS}
-                </span>
+                <span>Sealed note</span>
+                <bdi dir="ltr" className="mono-num">
+                  {formatNumber(message.length)}/{formatNumber(LIMITS.MAX_MYSTERY_CHARS)}
+                </bdi>
               </div>
               <textarea
                 rows={5}
                 className="glass-input"
                 maxLength={LIMITS.MAX_MYSTERY_CHARS}
                 value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                placeholder="Write something honest, unexpected, or memorable from 2026..."
+                onChange={(e) => {
+                  setMessage(e.target.value);
+                  if (error) setError(null);
+                }}
+                placeholder="Write something honest, unexpected, or memorable from 2026…"
               />
             </label>
 
             {error && (
-              <p className="form-error" role="alert">
+              <p ref={errorRef} tabIndex={-1} className="form-error focus:outline-none" role="alert">
                 {error}
               </p>
             )}
@@ -571,8 +615,20 @@ export function MysteryBoxModal({
                 size="md"
                 {...PRIMARY_VERMILION_GLASS}
                 disabled={submitting}
+                icon={
+                  !submitting ? (
+                    <ArrowRight
+                      size={15}
+                      strokeWidth={2}
+                      absoluteStrokeWidth
+                      className="rtl:-scale-x-100"
+                      aria-hidden="true"
+                    />
+                  ) : undefined
+                }
+                iconPosition="end"
               >
-                {submitting ? "Sealing..." : "Seal Chamber 02 →"}
+                {submitting ? "Sealing…" : "Seal Chamber 02"}
               </GlassButton>
             </div>
           </form>
@@ -604,6 +660,7 @@ export function WishJarModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [placed, setPlaced] = useState(false);
+  const errorRef = useRef<HTMLParagraphElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -614,6 +671,10 @@ export function WishJarModal({
       wishHasText: wishText.trim().length > 0,
     });
   }, [isOpen, wishText, setActiveChamber, setLiveBindings]);
+
+  useEffect(() => {
+    if (error) errorRef.current?.focus();
+  }, [error]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -663,15 +724,15 @@ export function WishJarModal({
       <GlassSurfaceProvider surface="hybrid">
         {placed ? (
           <div className="confirmation-panel">
-            <div className="confirmation-badge">
-              <Check size={18} strokeWidth={1.6} />
+            <div className="confirmation-badge" aria-hidden="true">
+              <Check size={18} strokeWidth={1.75} absoluteStrokeWidth />
             </div>
             <h3>Inscribed in Chamber 03</h3>
             <p className="stone-copy">
               Your 2027 wish rests inside the quartz core until midnight IST.
             </p>
             <GlassButton size="md" {...PRIMARY_VERMILION_GLASS} onClick={resetAndClose}>
-              Return to Capsule
+              Return to capsule
             </GlassButton>
           </div>
         ) : (
@@ -681,14 +742,17 @@ export function WishJarModal({
             </p>
 
             <label className="archival-field">
-              <span>Your Name</span>
+              <span>Your name</span>
               <input
                 type="text"
                 className="glass-input"
                 disabled={isAnonymous}
                 maxLength={LIMITS.MAX_NAME_CHARS}
                 value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
+                onChange={(e) => {
+                  setDisplayName(e.target.value);
+                  if (error) setError(null);
+                }}
                 placeholder={isAnonymous ? "A Friend" : "Your name"}
               />
             </label>
@@ -699,7 +763,10 @@ export function WishJarModal({
                 theme="dark"
                 color="#D95D39"
                 checked={isAnonymous}
-                onChange={setIsAnonymous}
+                onChange={(checked) => {
+                  setIsAnonymous(checked);
+                  if (error) setError(null);
+                }}
                 label="Leave wish anonymously"
               />
             </div>
@@ -730,22 +797,25 @@ export function WishJarModal({
             <label className="archival-field">
               <div className="label-split">
                 <span>Wish for 2027</span>
-                <span className="mono-num">
-                  {wishText.length}/{LIMITS.MAX_WISH_CHARS}
-                </span>
+                <bdi dir="ltr" className="mono-num">
+                  {formatNumber(wishText.length)}/{formatNumber(LIMITS.MAX_WISH_CHARS)}
+                </bdi>
               </div>
               <textarea
                 rows={4}
                 className="glass-input"
                 maxLength={LIMITS.MAX_WISH_CHARS}
                 value={wishText}
-                onChange={(e) => setWishText(e.target.value)}
-                placeholder="One wish for the year ahead..."
+                onChange={(e) => {
+                  setWishText(e.target.value);
+                  if (error) setError(null);
+                }}
+                placeholder="One wish for the year ahead…"
               />
             </label>
 
             {error && (
-              <p className="form-error" role="alert">
+              <p ref={errorRef} tabIndex={-1} className="form-error focus:outline-none" role="alert">
                 {error}
               </p>
             )}
@@ -759,14 +829,57 @@ export function WishJarModal({
                 size="md"
                 {...PRIMARY_VERMILION_GLASS}
                 disabled={submitting}
+                icon={
+                  !submitting ? (
+                    <ArrowRight
+                      size={15}
+                      strokeWidth={2}
+                      absoluteStrokeWidth
+                      className="rtl:-scale-x-100"
+                      aria-hidden="true"
+                    />
+                  ) : undefined
+                }
+                iconPosition="end"
               >
-                {submitting ? "Inscribing..." : "Inscribe Wish →"}
+                {submitting ? "Inscribing…" : "Inscribe wish"}
               </GlassButton>
             </div>
           </form>
         )}
       </GlassSurfaceProvider>
     </AccessibleModal>
+  );
+}
+
+function CollectionPhotoFigure({
+  url,
+  caption,
+  contributorName,
+}: {
+  url: string;
+  caption: string;
+  contributorName: string;
+}) {
+  const [broken, setBroken] = useState(false);
+
+  return (
+    <figure className="scrapbook-photo">
+      {broken || !url ? (
+        <div className="scrapbook-photo-fallback" role="img" aria-label={caption || `Memory from ${contributorName}`}>
+          <ImageOff size={18} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+          <span>Image unavailable</span>
+        </div>
+      ) : (
+        <img
+          src={url}
+          alt={caption || `Memory from ${contributorName}`}
+          loading="lazy"
+          onError={() => setBroken(true)}
+        />
+      )}
+      {caption && <figcaption dir="auto">{caption}</figcaption>}
+    </figure>
   );
 }
 
@@ -782,6 +895,12 @@ export function UnlockedCollectionViewer({
   onDeleteContribution?: (type: "memory" | "mystery" | "wish", id: string) => void;
 }) {
   const [activeTab, setActiveTab] = useState<"memories" | "mystery" | "wishes">("memories");
+  const [visibleLimits, setVisibleLimits] = useState({
+    memories: COLLECTION_PAGE_SIZE,
+    mystery: COLLECTION_PAGE_SIZE,
+    wishes: COLLECTION_PAGE_SIZE,
+  });
+  const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
   const [openedBoxes, setOpenedBoxes] = useState<Record<string, boolean>>(() => {
     const map: Record<string, boolean> = {};
     for (const box of collection.mysteryBoxes) {
@@ -801,42 +920,97 @@ export function UnlockedCollectionViewer({
     }
   };
 
+  const renderDeleteControls = (type: "memory" | "mystery" | "wish", id: string) => {
+    if (!isOwner || !onDeleteContribution) return null;
+    const key = `${type}:${id}`;
+    if (confirmDeleteKey === key) {
+      return (
+        <div className="inline-flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            className="btn-link-danger"
+            onClick={() => {
+              setConfirmDeleteKey(null);
+              onDeleteContribution(type, id);
+            }}
+          >
+            Confirm
+          </button>
+          <button
+            type="button"
+            className="btn-link-subtle"
+            onClick={() => setConfirmDeleteKey(null)}
+          >
+            Cancel
+          </button>
+        </div>
+      );
+    }
+    return (
+      <button
+        type="button"
+        className="btn-link-danger shrink-0"
+        onClick={() => setConfirmDeleteKey(key)}
+      >
+        Remove
+      </button>
+    );
+  };
+
+  const visibleMemories = collection.memories.slice(0, visibleLimits.memories);
+  const remainingMemories = collection.memories.length - visibleMemories.length;
+
+  const visibleMystery = collection.mysteryBoxes.slice(0, visibleLimits.mystery);
+  const remainingMystery = collection.mysteryBoxes.length - visibleMystery.length;
+
+  const visibleWishes = collection.wishes.slice(0, visibleLimits.wishes);
+  const remainingWishes = collection.wishes.length - visibleWishes.length;
+
   return (
     <div className="collection-viewer">
       <div className="mb-4">
         <GlassTabs
           aria-label="Unlocked chambers"
           value={activeTab}
-          onValueChange={setActiveTab}
+          onValueChange={(next) => {
+            setActiveTab(next);
+            setConfirmDeleteKey(null);
+          }}
           size="md"
           surface="hybrid"
-          className="w-full border border-white/[0.09] !bg-white/[0.04] [&>button]:flex-1"
-          highlightClassName="border border-[#F1EFEA]/25 bg-white/[0.11] text-[#F1EFEA] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+          className="glass-tabs-surface"
+          highlightClassName="glass-tabs-highlight"
           options={[
             {
               value: "memories",
               label: (
-                <span className="inline-flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-1.5 min-w-0">
                   {activeTab === "memories" && <span className="drawer-stepper-dot" aria-hidden="true" />}
-                  <span>Photos ({collection.memories.length})</span>
+                  <span className="truncate">
+                    Photos <span className="collection-tab-count">(<bdi dir="ltr" className="mono-num">{formatNumber(collection.memories.length)}</bdi>)</span>
+                  </span>
                 </span>
               ),
             },
             {
               value: "mystery",
               label: (
-                <span className="inline-flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-1.5 min-w-0">
                   {activeTab === "mystery" && <span className="drawer-stepper-dot" aria-hidden="true" />}
-                  <span>Notes ({collection.mysteryBoxes.length})</span>
+                  <span className="truncate">
+                    Notes <span className="collection-tab-count">(<bdi dir="ltr" className="mono-num">{formatNumber(collection.mysteryBoxes.length)}</bdi>)</span>
+                  </span>
                 </span>
               ),
             },
             {
               value: "wishes",
               label: (
-                <span className="inline-flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-1.5 min-w-0">
                   {activeTab === "wishes" && <span className="drawer-stepper-dot" aria-hidden="true" />}
-                  <span>Wishes ({collection.wishes.length})</span>
+                  <span className="truncate">
+                    Wishes <span className="collection-tab-count">(<bdi dir="ltr" className="mono-num">{formatNumber(collection.wishes.length)}</bdi>)</span>
+                  </span>
                 </span>
               ),
             },
@@ -849,37 +1023,47 @@ export function UnlockedCollectionViewer({
           {collection.memories.length === 0 ? (
             <p className="stone-copy">No photo slides were added before midnight.</p>
           ) : (
-            collection.memories.map((entry: UnlockedMemoryEntry) => (
-              <article key={entry.id} className="memory-entry-frame">
-                <div className="memory-photos-pair">
-                  {entry.photos.map((photo) => (
-                    <figure key={photo.id} className="scrapbook-photo">
-                      <img
-                        src={photo.url}
-                        alt={photo.caption || `Memory from ${entry.contributorName}`}
-                        loading="lazy"
+            <>
+              {visibleMemories.map((entry: UnlockedMemoryEntry) => (
+                <article key={entry.id} className="memory-entry-frame">
+                  <div className="memory-photos-pair">
+                    {entry.photos.map((photo) => (
+                      <CollectionPhotoFigure
+                        key={photo.id}
+                        url={photo.url}
+                        caption={photo.caption}
+                        contributorName={entry.contributorName}
                       />
-                      {photo.caption && <figcaption>{photo.caption}</figcaption>}
-                    </figure>
-                  ))}
-                </div>
-                <footer className="memory-entry-meta">
-                  <div>
-                    <strong>{entry.contributorName}</strong>
-                    {entry.memoryDate && <span> · {entry.memoryDate}</span>}
+                    ))}
                   </div>
-                  {isOwner && onDeleteContribution && (
-                    <button
-                      type="button"
-                      className="btn-link-danger"
-                      onClick={() => onDeleteContribution("memory", entry.id)}
-                    >
-                      Remove
-                    </button>
-                  )}
-                </footer>
-              </article>
-            ))
+                  <footer className="memory-entry-meta">
+                    <div className="min-w-0 flex-1">
+                      <strong dir="auto">{entry.contributorName}</strong>
+                      {entry.memoryDate && (
+                        <span dir="auto"> · {entry.memoryDate}</span>
+                      )}
+                    </div>
+                    {renderDeleteControls("memory", entry.id)}
+                  </footer>
+                </article>
+              ))}
+              {remainingMemories > 0 && (
+                <div className="flex justify-center pt-1">
+                  <GlassButton
+                    size="sm"
+                    {...SECONDARY_SMOKED_GLASS}
+                    onClick={() =>
+                      setVisibleLimits((prev) => ({
+                        ...prev,
+                        memories: prev.memories + COLLECTION_PAGE_SIZE,
+                      }))
+                    }
+                  >
+                    Show {formatCount(Math.min(remainingMemories, COLLECTION_PAGE_SIZE), "more photo set", "more photo sets")} ({formatNumber(remainingMemories)} remaining)
+                  </GlassButton>
+                </div>
+              )}
+            </>
           )}
         </section>
       )}
@@ -889,45 +1073,59 @@ export function UnlockedCollectionViewer({
           {collection.mysteryBoxes.length === 0 ? (
             <p className="stone-copy">No sealed notes were added inside Chamber 02.</p>
           ) : (
-            collection.mysteryBoxes.map((box: UnlockedMysteryBox) => {
-              const isOpen = Boolean(openedBoxes[box.id]);
-              return (
-                <article
-                  key={box.id}
-                  className={`mystery-card style-${box.envelopeStyle} ${isOpen ? "is-unsealed" : ""}`}
-                >
-                  {!isOpen ? (
-                    <div className="mystery-sealed-cover">
-                      <MailOpen size={18} strokeWidth={1.5} />
-                      <strong>Sealed Note · {box.contributorName}</strong>
-                      <GlassButton
-                        size="sm"
-                        {...PRIMARY_VERMILION_GLASS}
-                        onClick={() => handleUnsealBox(box)}
-                      >
-                        Break Wax Seal
-                      </GlassButton>
-                    </div>
-                  ) : (
-                    <div className="mystery-opened-content">
-                      <p className="mystery-message-text">{box.message}</p>
-                      <footer className="memory-entry-meta">
-                        <span>— {box.contributorName}</span>
-                        {isOwner && onDeleteContribution && (
-                          <button
-                            type="button"
-                            className="btn-link-danger"
-                            onClick={() => onDeleteContribution("mystery", box.id)}
-                          >
-                            Remove
-                          </button>
-                        )}
-                      </footer>
-                    </div>
-                  )}
-                </article>
-              );
-            })
+            <>
+              {visibleMystery.map((box: UnlockedMysteryBox) => {
+                const isOpen = Boolean(openedBoxes[box.id]);
+                return (
+                  <article
+                    key={box.id}
+                    className={`mystery-card style-${box.envelopeStyle} ${isOpen ? "is-unsealed" : ""}`}
+                  >
+                    {!isOpen ? (
+                      <div className="mystery-sealed-cover">
+                        <MailOpen size={18} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+                        <strong dir="auto">Sealed note · {box.contributorName}</strong>
+                        <GlassButton
+                          size="sm"
+                          {...PRIMARY_VERMILION_GLASS}
+                          onClick={() => handleUnsealBox(box)}
+                        >
+                          Break wax seal
+                        </GlassButton>
+                      </div>
+                    ) : (
+                      <div className="mystery-opened-content">
+                        <p className="mystery-message-text" dir="auto">
+                          {box.message}
+                        </p>
+                        <footer className="memory-entry-meta">
+                          <span className="min-w-0 flex-1" dir="auto">
+                            — {box.contributorName}
+                          </span>
+                          {renderDeleteControls("mystery", box.id)}
+                        </footer>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+              {remainingMystery > 0 && (
+                <div className="flex justify-center pt-1">
+                  <GlassButton
+                    size="sm"
+                    {...SECONDARY_SMOKED_GLASS}
+                    onClick={() =>
+                      setVisibleLimits((prev) => ({
+                        ...prev,
+                        mystery: prev.mystery + COLLECTION_PAGE_SIZE,
+                      }))
+                    }
+                  >
+                    Show {formatCount(Math.min(remainingMystery, COLLECTION_PAGE_SIZE), "more note", "more notes")} ({formatNumber(remainingMystery)} remaining)
+                  </GlassButton>
+                </div>
+              )}
+            </>
           )}
         </section>
       )}
@@ -937,23 +1135,37 @@ export function UnlockedCollectionViewer({
           {collection.wishes.length === 0 ? (
             <p className="stone-copy">No 2027 wishes were inscribed in Chamber 03.</p>
           ) : (
-            collection.wishes.map((wish: UnlockedWishEntry) => (
-              <article key={wish.id} className={`wish-star-card tone-${wish.starTone}`}>
-                <p className="wish-quote">&ldquo;{wish.wishText}&rdquo;</p>
-                <footer className="memory-entry-meta">
-                  <span>{wish.contributorName}</span>
-                  {isOwner && onDeleteContribution && (
-                    <button
-                      type="button"
-                      className="btn-link-danger"
-                      onClick={() => onDeleteContribution("wish", wish.id)}
-                    >
-                      Remove
-                    </button>
-                  )}
-                </footer>
-              </article>
-            ))
+            <>
+              {visibleWishes.map((wish: UnlockedWishEntry) => (
+                <article key={wish.id} className={`wish-star-card tone-${wish.starTone}`}>
+                  <p className="wish-quote" dir="auto">
+                    &ldquo;{wish.wishText}&rdquo;
+                  </p>
+                  <footer className="memory-entry-meta">
+                    <span className="min-w-0 flex-1" dir="auto">
+                      {wish.contributorName}
+                    </span>
+                    {renderDeleteControls("wish", wish.id)}
+                  </footer>
+                </article>
+              ))}
+              {remainingWishes > 0 && (
+                <div className="flex justify-center pt-1">
+                  <GlassButton
+                    size="sm"
+                    {...SECONDARY_SMOKED_GLASS}
+                    onClick={() =>
+                      setVisibleLimits((prev) => ({
+                        ...prev,
+                        wishes: prev.wishes + COLLECTION_PAGE_SIZE,
+                      }))
+                    }
+                  >
+                    Show {formatCount(Math.min(remainingWishes, COLLECTION_PAGE_SIZE), "more wish", "more wishes")} ({formatNumber(remainingWishes)} remaining)
+                  </GlassButton>
+                </div>
+              )}
+            </>
           )}
         </section>
       )}
