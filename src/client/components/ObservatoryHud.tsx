@@ -234,6 +234,7 @@ export function ObservatoryHud({
     openActiveChamber,
     exitToOverview,
     lockNotice,
+    isTimeLocked,
     lightingRig,
     cycleLightingRig,
     autoOrbit,
@@ -278,7 +279,7 @@ export function ObservatoryHud({
   return (
     <GlassSurfaceProvider surface="hybrid">
       <div className="observatory-hud">
-        {/* 1. Top Bar: Left minimal "2027" + dot | Right countdown + GlassButtonGroup */}
+        {/* 1. Top Bar: Left minimal "2027" + dot | Optional centered Exit | Right countdown + GlassButtonGroup */}
         <header className={`hud-top-row ${chromeDimClass}`}>
           <button
             type="button"
@@ -289,6 +290,21 @@ export function ObservatoryHud({
             <span className="archival-wordmark">2027</span>
             <span className="vermilion-dot is-static" aria-hidden="true" />
           </button>
+
+          {!hideControls && stage === "inside" && (
+            <div className={`hud-exit-center ${dimClass}`}>
+              <GlassButton
+                size="md"
+                {...SECONDARY_SMOKED_GLASS}
+                icon={<ArrowLeftIcon />}
+                iconPosition="start"
+                aria-label="Exit chamber view"
+                onClick={exitToOverview}
+              >
+                Exit
+              </GlassButton>
+            </div>
+          )}
 
           {!hideControls && (
             <div className="hud-top-right">
@@ -344,22 +360,6 @@ export function ObservatoryHud({
           )}
         </header>
 
-        {/* Minimal Top-Center ← Exit Liquid Glass Button when inside or opened */}
-        {!hideControls && stage !== "overview" && (
-          <div className={`hud-exit-center ${dimClass}`}>
-            <GlassButton
-              size="md"
-              {...SECONDARY_SMOKED_GLASS}
-              icon={<ArrowLeftIcon />}
-              iconPosition="start"
-              aria-label="Exit chamber view"
-              onClick={exitToOverview}
-            >
-              Exit
-            </GlassButton>
-          </div>
-        )}
-
         {/* Non-WebGL Static Fallback */}
         {!hideControls && !metrics.webglSupported && (
           <div className="hud-static-fallback" role="region" aria-label="Capsule silhouette">
@@ -412,7 +412,9 @@ export function ObservatoryHud({
                   material="tinted"
                   surface="hybrid"
                   icon={
-                    activeChamber === 1 ? (
+                    isTimeLocked ? (
+                      <LockNoticeIcon />
+                    ) : activeChamber === 1 ? (
                       <OpenPhotosPillIcon />
                     ) : activeChamber === 2 ? (
                       <OpenNotePillIcon />
@@ -424,11 +426,13 @@ export function ObservatoryHud({
                   className="hud-contextual-glass"
                   onClick={() => openActiveChamber()}
                 >
-                  {activeChamber === 1
-                    ? "Open Photo"
-                    : activeChamber === 2
-                      ? "Open Note"
-                      : "Open Wish"}
+                  {isTimeLocked
+                    ? "Opens Jan 1 · 00:00 IST"
+                    : activeChamber === 1
+                      ? "Open Photo"
+                      : activeChamber === 2
+                        ? "Open Note"
+                        : "Open Wish"}
                 </GlassButton>
               </div>
             )}
@@ -494,6 +498,8 @@ export function ObservatoryHud({
                     resetKey={sealResetKey}
                     size="lg"
                     {...PRIMARY_VERMILION_GLASS}
+                    className="hud-primary-cta"
+                    title={primaryLabel}
                     pendingLabel="Opening"
                     successLabel="Ready"
                     onAction={() =>

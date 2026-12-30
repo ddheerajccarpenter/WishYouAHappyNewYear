@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { computeCountdown, type CountdownSnapshot } from "../lib/countdown";
 
 export function CountdownDisplay({
@@ -14,43 +15,80 @@ export function CountdownDisplay({
   compact?: boolean;
   onReached?: () => void;
 }) {
-  const clockOffset = serverTimeMs ? serverTimeMs - Date.now() : 0;
+  // Compute clock offset only when serverTimeMs updates so Date.now() cannot retrigger effects on render.
+  const clockOffset = useMemo(
+    () => (typeof serverTimeMs === "number" ? serverTimeMs - Date.now() : 0),
+    [serverTimeMs],
+  );
   const [snapshot, setSnapshot] = useState<CountdownSnapshot>(() =>
     computeCountdown(unlockAt, clockOffset),
   );
   const [popoverOpen, setPopoverOpen] = useState(false);
+  const [popoverCoords, setPopoverCoords] = useState<{ top: number; left: number } | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const onReachedRef = useRef(onReached);
+  onReachedRef.current = onReached;
 
   useEffect(() => {
+    let notified = false;
     const update = () => {
       const next = computeCountdown(unlockAt, clockOffset);
       setSnapshot(next);
-      if (next.isReached) {
-        onReached?.();
+      if (next.isReached && !notified) {
+        notified = true;
+        onReachedRef.current?.();
       }
     };
     update();
     const timer = window.setInterval(update, 1000);
     return () => window.clearInterval(timer);
-  }, [unlockAt, clockOffset, onReached]);
+  }, [unlockAt, clockOffset]);
+
+  const syncPopoverPosition = useCallback(() => {
+    const trigger = triggerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const popWidth = popoverRef.current?.offsetWidth ?? 168;
+    const popHeight = popoverRef.current?.offsetHeight ?? 32;
+    const gutter = 12;
+    const isRtl = window.getComputedStyle(document.documentElement).direction === "rtl";
+    const idealLeft = isRtl ? rect.left : rect.right - popWidth;
+    const left = Math.max(gutter, Math.min(idealLeft, window.innerWidth - popWidth - gutter));
+    const fitsBelow = rect.bottom + 8 + popHeight <= window.innerHeight - gutter;
+    const top = fitsBelow ? rect.bottom + 8 : Math.max(gutter, rect.top - 8 - popHeight);
+    setPopoverCoords({ top, left });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!popoverOpen) return;
+    syncPopoverPosition();
+  }, [popoverOpen, syncPopoverPosition]);
 
   useEffect(() => {
     if (!popoverOpen) return;
     const onPointerDown = (e: PointerEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setPopoverOpen(false);
+      const target = e.target as Node;
+      if (wrapRef.current?.contains(target) || popoverRef.current?.contains(target)) {
+        return;
       }
+      setPopoverOpen(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setPopoverOpen(false);
     };
     window.addEventListener("pointerdown", onPointerDown);
     window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", syncPopoverPosition);
+    window.addEventListener("scroll", syncPopoverPosition, true);
     return () => {
       window.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", syncPopoverPosition);
+      window.removeEventListener("scroll", syncPopoverPosition, true);
     };
-  }, [popoverOpen]);
+  }, [popoverOpen, syncPopoverPosition]);
 
   const pad = (n: number) => String(n).padStart(2, "0");
   const mode = compact ? "compact" : variant;
@@ -72,6 +110,7 @@ export function CountdownDisplay({
   return (
     <div ref={wrapRef} className="horology-readout-wrap">
       <button
+        ref={triggerRef}
         type="button"
         className="horology-trigger"
         onClick={() => setPopoverOpen((v) => !v)}
@@ -83,11 +122,22 @@ export function CountdownDisplay({
         </bdi>
       </button>
 
-      {popoverOpen && (
-        <div className="horology-popover" role="status">
-          Jan 1, 2027 · 00:00 IST
-        </div>
-      )}
+      {popoverOpen &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            className="horology-popover horology-popover--portal"
+            role="status"
+            style={
+              popoverCoords
+                ? { top: `${popoverCoords.top}px`, left: `${popoverCoords.left}px` }
+                : { visibility: "hidden" }
+            }
+          >
+            Jan 1, 2027 · 00:00 IST
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

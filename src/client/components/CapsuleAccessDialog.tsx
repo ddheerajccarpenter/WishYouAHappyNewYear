@@ -124,7 +124,7 @@ export function CapsuleAccessDialog({
               setError(null);
             }}
             size="lg"
-            surface="hybrid"
+            surface="liquid"
             className="glass-tabs-surface"
             highlightClassName="glass-tabs-highlight"
             options={[
@@ -152,28 +152,31 @@ export function CapsuleAccessDialog({
           />
 
           {activeTab === "open" ? (
-            <form onSubmit={handleOpenSubmit} className="archival-stack">
-              <label className="archival-field">
-                <span>Invite link, token, or NY27 key</span>
-                <input
-                  type="text"
-                  className="glass-input"
-                  value={openInput}
-                  onChange={(e) => {
-                    setOpenInput(e.target.value);
-                    if (error) setError(null);
-                  }}
-                  placeholder="https://…/c/… or NY27-XXXX-XXXX-XXXX"
-                  autoFocus
-                  spellCheck={false}
-                />
-              </label>
+            <form onSubmit={handleOpenSubmit} className="archival-stack access-dialog-form">
+              <div className="access-dialog-scroll glass-scroll archival-stack">
+                <label className="archival-field">
+                  <span>Invite link, token, or NY27 key</span>
+                  <input
+                    type="text"
+                    className="glass-input"
+                    maxLength={512}
+                    value={openInput}
+                    onChange={(e) => {
+                      setOpenInput(e.target.value);
+                      if (error) setError(null);
+                    }}
+                    placeholder="https://…/c/… or NY27-XXXX-XXXX-XXXX"
+                    autoFocus
+                    spellCheck={false}
+                  />
+                </label>
 
-              {error && (
-                <p ref={errorRef} tabIndex={-1} className="form-error focus:outline-none" role="alert">
-                  {error}
-                </p>
-              )}
+                {error && (
+                  <p ref={errorRef} tabIndex={-1} className="form-error focus:outline-none" role="alert">
+                    {error}
+                  </p>
+                )}
+              </div>
 
               <GlassDialogFooter>
                 <GlassButton
@@ -193,58 +196,63 @@ export function CapsuleAccessDialog({
               </GlassDialogFooter>
             </form>
           ) : (
-            <form onSubmit={handleRecoverSubmit} className="archival-stack">
-              <label className="archival-field">
-                <span>Owner recovery key</span>
-                <input
-                  type="text"
-                  className="glass-input"
-                  value={recoverCode}
-                  onChange={(e) => {
-                    setRecoverCode(e.target.value);
-                    if (error) setError(null);
-                  }}
-                  placeholder="NY27-XXXX-XXXX-XXXX"
-                  autoFocus
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              </label>
+            <form onSubmit={handleRecoverSubmit} className="archival-stack access-dialog-form">
+              <div className="access-dialog-scroll glass-scroll archival-stack">
+                <label className="archival-field">
+                  <span>Owner recovery key</span>
+                  <input
+                    type="text"
+                    className="glass-input"
+                    maxLength={32}
+                    value={recoverCode}
+                    onChange={(e) => {
+                      setRecoverCode(e.target.value);
+                      if (error) setError(null);
+                    }}
+                    placeholder="NY27-XXXX-XXXX-XXXX"
+                    autoFocus
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </label>
 
-              {recentCapsules.length > 0 && (
-                <div className="recent-capsules-box">
-                  <span className="archival-kicker">Recent in this browser</span>
-                  <ul className="recent-capsules-list">
-                    {recentCapsules.map((item) => (
-                      <li key={item.id} className="recent-capsule-row">
-                        <div className="min-w-0 flex-1">
-                          <strong dir="auto">{item.recipientName}</strong>
-                          <bdi dir="ltr" className="recent-capsule-meta">
-                            ••••-{item.ownerSecretHint}
-                          </bdi>
-                        </div>
-                        <GlassButton
-                          size="sm"
-                          {...SECONDARY_SMOKED_GLASS}
-                          className="shrink-0"
-                          onClick={() => {
-                            onOpenChange(false);
-                            onOpenInvitation(item.shareToken);
-                          }}
-                        >
-                          Open
-                        </GlassButton>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+                {recentCapsules.length > 0 && (
+                  <div className="recent-capsules-box">
+                    <span className="archival-kicker">Recent in this browser</span>
+                    <ul className="recent-capsules-list">
+                      {recentCapsules.map((item) => (
+                        <li key={item.id} className="recent-capsule-row">
+                          <div className="min-w-0 flex-1 recent-capsule-info">
+                            <strong className="recent-capsule-name">
+                              <bdi dir="auto">{item.recipientName}</bdi>
+                            </strong>
+                            <bdi dir="ltr" className="recent-capsule-meta">
+                              ••••-{item.ownerSecretHint}
+                            </bdi>
+                          </div>
+                          <GlassButton
+                            size="sm"
+                            {...SECONDARY_SMOKED_GLASS}
+                            className="shrink-0"
+                            onClick={() => {
+                              onOpenChange(false);
+                              onOpenInvitation(item.shareToken);
+                            }}
+                          >
+                            Open
+                          </GlassButton>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
 
-              {error && (
-                <p ref={errorRef} tabIndex={-1} className="form-error focus:outline-none" role="alert">
-                  {error}
-                </p>
-              )}
+                {error && (
+                  <p ref={errorRef} tabIndex={-1} className="form-error focus:outline-none" role="alert">
+                    {error}
+                  </p>
+                )}
+              </div>
 
               <GlassDialogFooter>
                 <GlassButton

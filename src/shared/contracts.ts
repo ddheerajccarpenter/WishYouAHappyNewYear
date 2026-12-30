@@ -11,13 +11,35 @@ export type EnvelopeStyle = z.infer<typeof EnvelopeStyleSchema>;
 export const StarToneSchema = z.enum(["champagne-gold", "warm-ivory", "pale-silver"]);
 export type StarTone = z.infer<typeof StarToneSchema>;
 
-export const CreateCapsuleRequestSchema = z.object({
-  capsuleType: CapsuleTypeSchema,
-  creatorName: z.string().trim().min(1).max(LIMITS.MAX_NAME_CHARS),
-  recipientName: z.string().trim().max(LIMITS.MAX_NAME_CHARS).optional(),
-  greetingMessage: z.string().trim().min(4).max(LIMITS.MAX_GREETING_CHARS),
-  customization: CustomizationSchema,
-});
+export const CreateCapsuleRequestSchema = z
+  .object({
+    capsuleType: CapsuleTypeSchema,
+    creatorName: z.string().trim().min(1).max(LIMITS.MAX_NAME_CHARS),
+    recipientName: z.string().trim().max(LIMITS.MAX_NAME_CHARS).optional(),
+    greetingMessage: z.string().trim().min(4).max(LIMITS.MAX_GREETING_CHARS),
+    customization: CustomizationSchema,
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.capsuleType === "gift" &&
+      (!data.recipientName || data.recipientName.trim().length < 1)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["recipientName"],
+        message: "Recipient name is required for gift capsules.",
+      });
+    }
+  });
+
+export const MemoryDateSchema = z
+  .string()
+  .trim()
+  .max(32)
+  .refine(
+    (val) => /^\d{4}-\d{2}-\d{2}(?:T[\d:.+-Z]+)?$/.test(val) && !Number.isNaN(Date.parse(val)),
+    "Expected a valid YYYY-MM-DD or ISO date string.",
+  );
 
 export type CreateCapsuleRequest = z.infer<typeof CreateCapsuleRequestSchema>;
 

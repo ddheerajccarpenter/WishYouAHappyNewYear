@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { RELEASE_AT_ISO } from "../../shared/constants";
 import { DEFAULT_CUSTOMIZATION } from "../../shared/customization";
 import { fetchGreeting } from "../lib/api";
 import { getPreviewChamberContent } from "../lib/chamberContent";
+import { computeCountdown } from "../lib/countdown";
 import { useThreeStage } from "../three/ThreeStageProvider";
 import { CapsuleAccessDialog } from "../components/CapsuleAccessDialog";
 import { ChamberOverlays } from "../components/ChamberOverlays";
@@ -33,6 +34,9 @@ export function LandingPage({
 
   const [serverTimeMs, setServerTimeMs] = useState<number | undefined>(undefined);
   const [releaseAt, setReleaseAt] = useState<string>(RELEASE_AT_ISO);
+  const [releaseReached, setReleaseReached] = useState<boolean>(
+    () => computeCountdown(RELEASE_AT_ISO, 0).isReached,
+  );
 
   const [accessOpen, setAccessOpen] = useState(false);
   const [activeDrawer, setActiveDrawer] = useState<"create" | "manage" | null>(initialDrawer);
@@ -76,14 +80,22 @@ export function LandingPage({
 
     setDevAnchorText(null);
     const preview = getPreviewChamberContent();
-    setCapsuleCustomization(DEFAULT_CUSTOMIZATION, false, false);
+    // Preview chambers stay sealed until Jan 1, 2027 00:00 IST; contributions remain open.
+    setCapsuleCustomization(DEFAULT_CUSTOMIZATION, releaseReached, !releaseReached);
     setStageContent(preview);
     setLiveBindings({
       photoUrls: preview.photos.map((p) => p.url),
       noteHasText: false,
       wishHasText: false,
     });
-  }, [activeDrawer, devDataParam, setCapsuleCustomization, setStageContent, setLiveBindings]);
+  }, [
+    activeDrawer,
+    devDataParam,
+    releaseReached,
+    setCapsuleCustomization,
+    setStageContent,
+    setLiveBindings,
+  ]);
 
   useEffect(() => {
     let active = true;
@@ -92,6 +104,10 @@ export function LandingPage({
         if (!active) return;
         setServerTimeMs(res.serverTimeMs);
         setReleaseAt(res.releaseAt);
+        setReleaseReached(
+          res.isGlobalNewYearReached ||
+            computeCountdown(res.releaseAt, res.serverTimeMs - Date.now()).isReached,
+        );
       })
       .catch(() => {
         // Fallback to static constants
@@ -99,6 +115,10 @@ export function LandingPage({
     return () => {
       active = false;
     };
+  }, []);
+
+  const handleCountdownReached = useCallback(() => {
+    setReleaseReached(true);
   }, []);
 
   const closeActiveDrawer = () => {
@@ -130,6 +150,7 @@ export function LandingPage({
         anchorText={devAnchorText ?? "Some moments stay."}
         unlockAt={releaseAt}
         serverTimeMs={serverTimeMs}
+        onCountdownReached={handleCountdownReached}
         onWordmarkClick={() => {
           if (activeDrawer !== null) {
             closeActiveDrawer();

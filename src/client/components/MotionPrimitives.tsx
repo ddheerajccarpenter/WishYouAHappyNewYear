@@ -113,19 +113,24 @@ function useAnimatedPresence(isOpen: boolean, exitMs = 150) {
 export function AccessibleModal({
   isOpen,
   title,
+  accessibleTitle,
   onClose,
   children,
+  footer,
   maxWidth = "520px",
 }: {
   isOpen: boolean;
-  title: string;
+  title: React.ReactNode;
+  accessibleTitle?: string;
   onClose: () => void;
   children: React.ReactNode;
+  footer?: React.ReactNode;
   maxWidth?: string;
 }) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
   const { mounted, closing } = useAnimatedPresence(isOpen, 150);
+  const resolvedLabel = accessibleTitle ?? (typeof title === "string" ? title : "modal dialog");
 
   useDialogFocusTrap(panelRef, isOpen, onClose);
 
@@ -150,19 +155,25 @@ export function AccessibleModal({
           style={{ maxWidth }}
         >
           <div className="modal-header">
-            <h2 id={titleId} className="modal-title" dir="auto">
+            <h2
+              id={titleId}
+              className="modal-title"
+              dir="auto"
+              title={typeof title === "string" ? title : resolvedLabel}
+            >
               {title}
             </h2>
             <GlassButton
               size="sm"
               {...ICON_CIRCLE_SMOKED_GLASS}
-              aria-label={`Close ${title}`}
+              aria-label={`Close ${resolvedLabel}`}
               onClick={onClose}
             >
               <X size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
             </GlassButton>
           </div>
           <div className="modal-body glass-scroll">{children}</div>
+          {footer && <div className="modal-footer">{footer}</div>}
         </div>
       </div>
     </GlassSurfaceProvider>
@@ -172,12 +183,14 @@ export function AccessibleModal({
 export function StudioDrawer({
   isOpen,
   title,
+  accessibleTitle,
   subtitle,
   onClose,
   children,
 }: {
   isOpen: boolean;
-  title: string;
+  title: React.ReactNode;
+  accessibleTitle?: string;
   subtitle?: string;
   onClose: () => void;
   children: React.ReactNode;
@@ -185,6 +198,7 @@ export function StudioDrawer({
   const titleId = useId();
   const panelRef = useRef<HTMLElement | null>(null);
   const { mounted, closing } = useAnimatedPresence(isOpen, 160);
+  const resolvedLabel = accessibleTitle ?? (typeof title === "string" ? title : "drawer");
 
   useDialogFocusTrap(panelRef, isOpen, onClose);
 
@@ -209,7 +223,12 @@ export function StudioDrawer({
         >
           <div className="drawer-header">
             <div className="drawer-header-copy">
-              <h2 id={titleId} className="drawer-title" dir="auto">
+              <h2
+                id={titleId}
+                className="drawer-title"
+                dir="auto"
+                title={typeof title === "string" ? title : resolvedLabel}
+              >
                 {title}
               </h2>
               {subtitle && (
@@ -221,7 +240,7 @@ export function StudioDrawer({
             <GlassButton
               size="sm"
               {...ICON_CIRCLE_SMOKED_GLASS}
-              aria-label={`Close ${title}`}
+              aria-label={`Close ${resolvedLabel}`}
               onClick={onClose}
             >
               <X size={14} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
@@ -258,7 +277,7 @@ export function StatusNotice({
         <GlassButton
           size="sm"
           {...SECONDARY_SMOKED_GLASS}
-          className="shrink-0"
+          className="status-notice-retry shrink-0"
           icon={<RefreshCw size={13} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />}
           iconPosition="start"
           onClick={onRetry}

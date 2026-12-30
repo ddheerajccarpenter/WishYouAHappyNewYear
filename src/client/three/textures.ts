@@ -11,23 +11,57 @@ function createSeededRandom(seed: number): () => number {
 export interface PbrMapPair {
   bumpMap: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
+  aoMap: THREE.CanvasTexture;
 }
 
 export interface DegreeBevelMaps {
   map: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
+  aoMap: THREE.CanvasTexture;
 }
 
 export interface VellumMaps {
   map: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
+  aoMap: THREE.CanvasTexture;
 }
 
 export interface WaxSealMaps {
   map: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
+  aoMap: THREE.CanvasTexture;
+}
+
+export interface FrostedLipMaps {
+  roughnessMap: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
+}
+
+export interface MetalPatinaMaps {
+  map: THREE.CanvasTexture;
+  metalnessMap: THREE.CanvasTexture;
+}
+
+export interface CeramicGlazeMaps {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
+  aoMap: THREE.CanvasTexture;
+}
+
+export interface DerivedMapOptions {
+  repeatX?: number;
+  repeatY?: number;
+  wrapS?: THREE.Wrapping;
+  wrapT?: THREE.Wrapping;
+  maxSize?: number;
 }
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D | null] {
@@ -40,13 +74,19 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
 function configureTex(
   canvas: HTMLCanvasElement,
   anisotropy: number,
-  options: { srgb?: boolean; repeatX?: number; repeatY?: number; wrapT?: THREE.Wrapping } = {},
+  options: {
+    srgb?: boolean;
+    repeatX?: number;
+    repeatY?: number;
+    wrapS?: THREE.Wrapping;
+    wrapT?: THREE.Wrapping;
+  } = {},
 ): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   if (options.srgb) {
     tex.colorSpace = THREE.SRGBColorSpace;
   }
-  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapS = options.wrapS ?? THREE.RepeatWrapping;
   tex.wrapT = options.wrapT ?? THREE.RepeatWrapping;
   if (options.repeatX !== undefined || options.repeatY !== undefined) {
     tex.repeat.set(options.repeatX ?? 1, options.repeatY ?? 1);
@@ -54,6 +94,340 @@ function configureTex(
   tex.anisotropy = anisotropy;
   tex.needsUpdate = true;
   return tex;
+}
+
+function createFlatDataTexture(
+  fill: string,
+  anisotropy: number,
+  options: DerivedMapOptions = {},
+): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(4, 4);
+  if (ctx) {
+    ctx.fillStyle = fill;
+    ctx.fillRect(0, 0, 4, 4);
+  }
+  return configureTex(canvas, anisotropy, {
+    repeatX: options.repeatX,
+    repeatY: options.repeatY,
+    wrapS: options.wrapS,
+    wrapT: options.wrapT,
+  });
+}
+
+function extractHeightField(
+  heightCanvas: HTMLCanvasElement,
+  maxSize: number,
+): { data: Uint8ClampedArray; width: number; height: number } | null {
+  const longest = Math.max(heightCanvas.width, heightCanvas.height);
+  const scale = Math.min(1, maxSize / Math.max(1, longest));
+  const width = Math.max(2, Math.round(heightCanvas.width * scale));
+  const height = Math.max(2, Math.round(heightCanvas.height * scale));
+  const [, ctx] = makeCanvas(width, height);
+  if (!ctx) return null;
+  ctx.drawImage(heightCanvas, 0, 0, heightCanvas.width, heightCanvas.height, 0, 0, width, height);
+  try {
+    const image = ctx.getImageData(0, 0, width, height);
+    return { data: image.data, width, height };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Derives a tangent-space OpenGL normal map (linear color space, never sRGB) from a
+ * grayscale height canvas using a wrap-aware Sobel kernel.
+ */
+export function createNormalMapFromHeight(
+  heightCanvas: HTMLCanvasElement,
+  strength: number,
+  anisotropy = 4,
+  options: DerivedMapOptions = {},
+): THREE.CanvasTexture {
+  const extracted = extractHeightField(heightCanvas, options.maxSize ?? 512);
+  if (!extracted) return createFlatDataTexture("#8080FF", anisotropy, options);
+  const { data, width, height } = extracted;
+  const [canvas, ctx] = makeCanvas(width, height);
+  if (!ctx) return createFlatDataTexture("#8080FF", anisotropy, options);
+
+  const heights = new Float32Array(width * height);
+  for (let i = 0; i < width * height; i += 1) {
+    const p = i * 4;
+    heights[i] = (data[p] * 0.299 + data[p + 1] * 0.587 + data[p + 2] * 0.114) / 255;
+  }
+
+  const wrapS = (options.wrapS ?? THREE.RepeatWrapping) !== THREE.ClampToEdgeWrapping;
+  const wrapT = (options.wrapT ?? THREE.RepeatWrapping) !== THREE.ClampToEdgeWrapping;
+  const sample = (x: number, y: number): number => {
+    const sx = wrapS ? ((x % width) + width) % width : x < 0 ? 0 : x >= width ? width - 1 : x;
+    const sy = wrapT ? ((y % height) + height) % height : y < 0 ? 0 : y >= height ? height - 1 : y;
+    return heights[sy * width + sx];
+  };
+
+  const out = ctx.createImageData(width, height);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const tl = sample(x - 1, y - 1);
+      const tc = sample(x, y - 1);
+      const tr = sample(x + 1, y - 1);
+      const ml = sample(x - 1, y);
+      const mr = sample(x + 1, y);
+      const bl = sample(x - 1, y + 1);
+      const bc = sample(x, y + 1);
+      const br = sample(x + 1, y + 1);
+      const gx = (tr + 2 * mr + br - (tl + 2 * ml + bl)) / 8;
+      const gy = (bl + 2 * bc + br - (tl + 2 * tc + tr)) / 8;
+      const nx = -gx * strength;
+      const ny = gy * strength;
+      const inv = 1 / Math.hypot(nx, ny, 1);
+      const p = (y * width + x) * 4;
+      out.data[p] = Math.round((nx * inv * 0.5 + 0.5) * 255);
+      out.data[p + 1] = Math.round((ny * inv * 0.5 + 0.5) * 255);
+      out.data[p + 2] = Math.round((inv * 0.5 + 0.5) * 255);
+      out.data[p + 3] = 255;
+    }
+  }
+  ctx.putImageData(out, 0, 0);
+
+  return configureTex(canvas, anisotropy, {
+    repeatX: options.repeatX,
+    repeatY: options.repeatY,
+    wrapS: options.wrapS,
+    wrapT: options.wrapT,
+  });
+}
+
+/**
+ * Derives a linear-space cavity ambient-occlusion map from a height canvas: recessed
+ * grooves and pores darken while raised ridges stay at full white.
+ */
+export function createAoMapFromHeight(
+  heightCanvas: HTMLCanvasElement,
+  strength: number,
+  anisotropy = 4,
+  options: DerivedMapOptions = {},
+): THREE.CanvasTexture {
+  const extracted = extractHeightField(heightCanvas, options.maxSize ?? 256);
+  if (!extracted) return createFlatDataTexture("#FFFFFF", anisotropy, options);
+  const { data, width, height } = extracted;
+  const [canvas, ctx] = makeCanvas(width, height);
+  if (!ctx) return createFlatDataTexture("#FFFFFF", anisotropy, options);
+
+  const heights = new Float32Array(width * height);
+  for (let i = 0; i < width * height; i += 1) {
+    const p = i * 4;
+    heights[i] = (data[p] * 0.299 + data[p + 1] * 0.587 + data[p + 2] * 0.114) / 255;
+  }
+
+  const wrapS = (options.wrapS ?? THREE.RepeatWrapping) !== THREE.ClampToEdgeWrapping;
+  const wrapT = (options.wrapT ?? THREE.RepeatWrapping) !== THREE.ClampToEdgeWrapping;
+
+  const offsets: Array<[number, number]> = [
+    [-2, 0],
+    [2, 0],
+    [0, -2],
+    [0, 2],
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+    [1, 1],
+  ];
+  const out = ctx.createImageData(width, height);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const center = heights[y * width + x];
+      let avg = 0;
+      for (const [dx, dy] of offsets) {
+        const oy = wrapT ? ((y + dy) % height + height) % height : Math.min(height - 1, Math.max(0, y + dy));
+        const ox = wrapS ? ((x + dx) % width + width) % width : Math.min(width - 1, Math.max(0, x + dx));
+        avg += heights[oy * width + ox];
+      }
+      avg /= offsets.length;
+      const cavity = Math.max(0, avg - center);
+      const ao = Math.max(0.32, 1 - cavity * strength);
+      const v = Math.round(ao * 255);
+      const p = (y * width + x) * 4;
+      out.data[p] = v;
+      out.data[p + 1] = v;
+      out.data[p + 2] = v;
+      out.data[p + 3] = 255;
+    }
+  }
+  ctx.putImageData(out, 0, 0);
+
+  return configureTex(canvas, anisotropy, {
+    repeatX: options.repeatX,
+    repeatY: options.repeatY,
+    wrapS: options.wrapS,
+    wrapT: options.wrapT,
+  });
+}
+
+/**
+ * Shared micro-brushed alloy patina maps: an sRGB albedo modulation layer and a
+ * linear metalness polishing map for primary metals and trim.
+ */
+export function createMetalPatinaMaps(pbrSize: 512 | 1024 = 512, anisotropy = 4): MetalPatinaMaps {
+  const size = Math.min(pbrSize, 512);
+  const [albedoCanvas, aCtx] = makeCanvas(size, size);
+  const [metalCanvas, mCtx] = makeCanvas(size, size);
+
+  if (aCtx && mCtx) {
+    const rand = createSeededRandom(2027311);
+    aCtx.fillStyle = "#EFEFEF";
+    aCtx.fillRect(0, 0, size, size);
+    mCtx.fillStyle = "#F4F4F4";
+    mCtx.fillRect(0, 0, size, size);
+
+    // Long faint directional polish streaks
+    for (let i = 0; i < Math.round(size * 2.4); i += 1) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const len = size * (0.16 + rand() * 0.5);
+      const bright = rand() > 0.48;
+      aCtx.fillStyle = bright
+        ? `rgba(255,255,255,${(0.05 + rand() * 0.08).toFixed(3)})`
+        : `rgba(146,144,140,${(0.03 + rand() * 0.05).toFixed(3)})`;
+      aCtx.fillRect(x, y, len, 0.9);
+      mCtx.fillStyle = bright
+        ? `rgba(255,255,255,${(0.06 + rand() * 0.08).toFixed(3)})`
+        : `rgba(168,168,168,${(0.05 + rand() * 0.08).toFixed(3)})`;
+      mCtx.fillRect(x, y, len, 0.9);
+    }
+
+    // Soft workshop handling smudges / oxide clouds
+    for (let i = 0; i < 12; i += 1) {
+      const cx = rand() * size;
+      const cy = rand() * size;
+      const r = size * (0.08 + rand() * 0.16);
+      const dark = rand() > 0.5;
+      const grad = aCtx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      grad.addColorStop(0, dark ? "rgba(128,126,122,0.10)" : "rgba(255,255,255,0.10)");
+      grad.addColorStop(1, "rgba(255,255,255,0)");
+      aCtx.fillStyle = grad;
+      aCtx.beginPath();
+      aCtx.arc(cx, cy, r, 0, Math.PI * 2);
+      aCtx.fill();
+
+      const mGrad = mCtx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      mGrad.addColorStop(0, dark ? "rgba(176,176,176,0.16)" : "rgba(255,255,255,0.12)");
+      mGrad.addColorStop(1, "rgba(255,255,255,0)");
+      mCtx.fillStyle = mGrad;
+      mCtx.beginPath();
+      mCtx.arc(cx, cy, r, 0, Math.PI * 2);
+      mCtx.fill();
+    }
+
+    // Hairline handling scratches
+    for (let i = 0; i < 26; i += 1) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const ang = rand() * Math.PI;
+      const len = size * (0.04 + rand() * 0.1);
+      aCtx.strokeStyle = "rgba(255,255,255,0.18)";
+      aCtx.lineWidth = 0.7;
+      aCtx.beginPath();
+      aCtx.moveTo(x, y);
+      aCtx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+      aCtx.stroke();
+
+      mCtx.strokeStyle = "rgba(120,120,120,0.35)";
+      mCtx.lineWidth = 0.7;
+      mCtx.beginPath();
+      mCtx.moveTo(x, y);
+      mCtx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+      mCtx.stroke();
+    }
+  }
+
+  return {
+    map: configureTex(albedoCanvas, anisotropy, { srgb: true, repeatX: 2, repeatY: 2 }),
+    metalnessMap: configureTex(metalCanvas, anisotropy, { repeatX: 2, repeatY: 2 }),
+  };
+}
+
+/**
+ * Glazed stoneware maps for the ceramic capsule finish: warm mineral speckles,
+ * hand-thrown throwing rings, glaze pooling roughness, and orange-peel micro relief.
+ */
+export function createCeramicGlazeMaps(
+  pbrSize: 512 | 1024 = 512,
+  anisotropy = 4,
+): CeramicGlazeMaps {
+  const size = Math.min(pbrSize, 512);
+  const [albedoCanvas, aCtx] = makeCanvas(size, size);
+  const [heightCanvas, hCtx] = makeCanvas(size, size);
+  const [roughCanvas, rCtx] = makeCanvas(size, size);
+
+  if (aCtx && hCtx && rCtx) {
+    const rand = createSeededRandom(2027321);
+    aCtx.fillStyle = "#E9E4D9";
+    aCtx.fillRect(0, 0, size, size);
+    hCtx.fillStyle = "#808080";
+    hCtx.fillRect(0, 0, size, size);
+    rCtx.fillStyle = "#626262";
+    rCtx.fillRect(0, 0, size, size);
+
+    // Subtle horizontal throwing rings
+    for (let y = 0; y < size; y += 2) {
+      const wave = Math.sin((y / size) * Math.PI * 14) * 0.5 + 0.5;
+      const alpha = 0.03 + wave * 0.05;
+      hCtx.fillStyle = `rgba(255,255,255,${alpha.toFixed(3)})`;
+      hCtx.fillRect(0, y, size, 1);
+      rCtx.fillStyle = wave > 0.5 ? "rgba(32,32,32,0.35)" : "rgba(255,255,255,0.16)";
+      rCtx.fillRect(0, y, size, 1);
+    }
+
+    // Mineral iron speckles
+    for (let i = 0; i < size * 14; i += 1) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const r = 0.6 + rand() * 1.4;
+      const warm = rand() > 0.35;
+      aCtx.fillStyle = warm
+        ? `rgba(122,104,84,${(0.1 + rand() * 0.22).toFixed(3)})`
+        : `rgba(255,252,246,${(0.12 + rand() * 0.22).toFixed(3)})`;
+      aCtx.beginPath();
+      aCtx.arc(x, y, r, 0, Math.PI * 2);
+      aCtx.fill();
+      hCtx.fillStyle = warm ? "rgba(70,70,70,0.28)" : "rgba(178,178,178,0.22)";
+      hCtx.beginPath();
+      hCtx.arc(x, y, r, 0, Math.PI * 2);
+      hCtx.fill();
+      rCtx.fillStyle = warm ? "rgba(255,255,255,0.26)" : "rgba(70,70,70,0.24)";
+      rCtx.beginPath();
+      rCtx.arc(x, y, r, 0, Math.PI * 2);
+      rCtx.fill();
+    }
+
+    // Soft glaze pooling clouds
+    for (let i = 0; i < 16; i += 1) {
+      const cx = rand() * size;
+      const cy = rand() * size;
+      const rad = size * (0.06 + rand() * 0.14);
+      const bright = rand() > 0.45;
+      const grad = rCtx.createRadialGradient(cx, cy, 0, cx, cy, rad);
+      grad.addColorStop(0, bright ? "rgba(255,255,255,0.28)" : "rgba(30,30,30,0.24)");
+      grad.addColorStop(1, "rgba(128,128,128,0)");
+      rCtx.fillStyle = grad;
+      rCtx.beginPath();
+      rCtx.arc(cx, cy, rad, 0, Math.PI * 2);
+      rCtx.fill();
+    }
+  }
+
+  const repeatOpts: DerivedMapOptions = { repeatX: 2, repeatY: 2 };
+  return {
+    map: configureTex(albedoCanvas, anisotropy, { srgb: true, repeatX: 2, repeatY: 2 }),
+    roughnessMap: configureTex(roughCanvas, anisotropy, { repeatX: 2, repeatY: 2 }),
+    normalMap: createNormalMapFromHeight(heightCanvas, 3.2, anisotropy, {
+      ...repeatOpts,
+      maxSize: 512,
+    }),
+    aoMap: createAoMapFromHeight(heightCanvas, 2.2, anisotropy, {
+      ...repeatOpts,
+      maxSize: 256,
+    }),
+  };
 }
 
 export function createDiamondKnurlMaps(pbrSize: 512 | 1024 = 512, anisotropy = 4): PbrMapPair {
@@ -105,17 +479,16 @@ export function createDiamondKnurlMaps(pbrSize: 512 | 1024 = 512, anisotropy = 4
     }
   }
 
+  const opts: DerivedMapOptions = {
+    repeatX: 2,
+    repeatY: 1,
+    wrapT: THREE.ClampToEdgeWrapping,
+  };
   return {
-    bumpMap: configureTex(bumpCanvas, anisotropy, {
-      repeatX: 2,
-      repeatY: 1,
-      wrapT: THREE.ClampToEdgeWrapping,
-    }),
-    roughnessMap: configureTex(roughCanvas, anisotropy, {
-      repeatX: 2,
-      repeatY: 1,
-      wrapT: THREE.ClampToEdgeWrapping,
-    }),
+    bumpMap: configureTex(bumpCanvas, anisotropy, opts),
+    roughnessMap: configureTex(roughCanvas, anisotropy, opts),
+    normalMap: createNormalMapFromHeight(bumpCanvas, 5.2, anisotropy, opts),
+    aoMap: createAoMapFromHeight(bumpCanvas, 2.4, anisotropy, opts),
   };
 }
 
@@ -153,9 +526,12 @@ export function createRadialLatheMetalMaps(pbrSize: 512 | 1024 = 512, anisotropy
     }
   }
 
+  const opts: DerivedMapOptions = { wrapT: THREE.ClampToEdgeWrapping };
   return {
-    bumpMap: configureTex(bumpCanvas, anisotropy, { wrapT: THREE.ClampToEdgeWrapping }),
-    roughnessMap: configureTex(roughCanvas, anisotropy, { wrapT: THREE.ClampToEdgeWrapping }),
+    bumpMap: configureTex(bumpCanvas, anisotropy, opts),
+    roughnessMap: configureTex(roughCanvas, anisotropy, opts),
+    normalMap: createNormalMapFromHeight(bumpCanvas, 6.5, anisotropy, opts),
+    aoMap: createAoMapFromHeight(bumpCanvas, 2.6, anisotropy, opts),
   };
 }
 
@@ -192,9 +568,12 @@ export function createBeadblastedMetalMaps(pbrSize: 512 | 1024 = 512, anisotropy
     }
   }
 
+  const opts: DerivedMapOptions = { repeatX: 2, repeatY: 2 };
   return {
-    bumpMap: configureTex(bumpCanvas, anisotropy, { repeatX: 2, repeatY: 2 }),
-    roughnessMap: configureTex(roughCanvas, anisotropy, { repeatX: 2, repeatY: 2 }),
+    bumpMap: configureTex(bumpCanvas, anisotropy, opts),
+    roughnessMap: configureTex(roughCanvas, anisotropy, opts),
+    normalMap: createNormalMapFromHeight(bumpCanvas, 6.0, anisotropy, opts),
+    aoMap: createAoMapFromHeight(bumpCanvas, 2.4, anisotropy, opts),
   };
 }
 
@@ -223,9 +602,12 @@ export function createLinearBrushedMaps(pbrSize: 512 | 1024 = 512, anisotropy = 
     }
   }
 
+  const opts: DerivedMapOptions = { repeatX: 2, repeatY: 3 };
   return {
-    bumpMap: configureTex(bumpCanvas, anisotropy, { repeatX: 2, repeatY: 3 }),
-    roughnessMap: configureTex(roughCanvas, anisotropy, { repeatX: 2, repeatY: 3 }),
+    bumpMap: configureTex(bumpCanvas, anisotropy, opts),
+    roughnessMap: configureTex(roughCanvas, anisotropy, opts),
+    normalMap: createNormalMapFromHeight(bumpCanvas, 5.2, anisotropy, opts),
+    aoMap: createAoMapFromHeight(bumpCanvas, 2.2, anisotropy, opts),
   };
 }
 
@@ -233,14 +615,18 @@ export function createDegreeBevelMaps(pbrSize: 512 | 1024 = 512, anisotropy = 4)
   const size = pbrSize;
   const [albedoCanvas, aCtx] = makeCanvas(size, size);
   const [bumpCanvas, bCtx] = makeCanvas(size, size);
+  const [roughCanvas, rCtx] = makeCanvas(size, size);
 
-  if (aCtx && bCtx) {
+  if (aCtx && bCtx && rCtx) {
     const scale = size / 512;
     aCtx.fillStyle = "#CFCBC2";
     aCtx.fillRect(0, 0, size, size);
 
     bCtx.fillStyle = "#909090";
     bCtx.fillRect(0, 0, size, size);
+
+    rCtx.fillStyle = "#4A4A4A";
+    rCtx.fillRect(0, 0, size, size);
 
     const cx = size / 2;
     const cy = size / 2;
@@ -254,6 +640,23 @@ export function createDegreeBevelMaps(pbrSize: 512 | 1024 = 512, anisotropy = 4)
       aCtx.beginPath();
       aCtx.arc(cx, cy, r, 0, Math.PI * 2);
       aCtx.stroke();
+
+      const rv = 62 + Math.round(rand() * 34);
+      rCtx.strokeStyle = `rgb(${rv},${rv},${rv})`;
+      rCtx.lineWidth = scale;
+      rCtx.beginPath();
+      rCtx.arc(cx, cy, r, 0, Math.PI * 2);
+      rCtx.stroke();
+    }
+
+    // Fine circular brushing across the whole bevel ring
+    for (let r = 0; r <= 255 * scale; r += 3.2 * scale) {
+      const rv = 66 + Math.round(rand() * 22);
+      rCtx.strokeStyle = `rgba(${rv},${rv},${rv},0.55)`;
+      rCtx.lineWidth = scale;
+      rCtx.beginPath();
+      rCtx.arc(cx, cy, r, 0, Math.PI * 2);
+      rCtx.stroke();
     }
 
     // Precision horological degree ticks mapped inside RingGeometry radial band
@@ -344,35 +747,58 @@ export function createDegreeBevelMaps(pbrSize: 512 | 1024 = 512, anisotropy = 4)
     }
   }
 
+  const opts: DerivedMapOptions = { wrapT: THREE.ClampToEdgeWrapping };
   return {
-    map: configureTex(albedoCanvas, anisotropy, {
-      srgb: true,
-      wrapT: THREE.ClampToEdgeWrapping,
-    }),
-    bumpMap: configureTex(bumpCanvas, anisotropy, {
-      wrapT: THREE.ClampToEdgeWrapping,
-    }),
+    map: configureTex(albedoCanvas, anisotropy, { ...opts, srgb: true }),
+    bumpMap: configureTex(bumpCanvas, anisotropy, opts),
+    roughnessMap: configureTex(roughCanvas, anisotropy, opts),
+    normalMap: createNormalMapFromHeight(bumpCanvas, 5.0, anisotropy, opts),
+    aoMap: createAoMapFromHeight(bumpCanvas, 2.4, anisotropy, opts),
   };
 }
 
-export function createFrostedGlassLipMap(pbrSize: 512 | 1024 = 512, anisotropy = 4): THREE.CanvasTexture {
+export function createFrostedGlassLipMaps(
+  pbrSize: 512 | 1024 = 512,
+  anisotropy = 4,
+): FrostedLipMaps {
   const size = Math.min(pbrSize, 512);
-  const [canvas, ctx] = makeCanvas(size, 64);
-  if (ctx) {
+  const height = 64;
+  const [roughCanvas, rCtx] = makeCanvas(size, height);
+  const [bumpCanvas, bCtx] = makeCanvas(size, height);
+  if (rCtx && bCtx) {
     const rand = createSeededRandom(202751);
-    ctx.fillStyle = "#929292";
-    ctx.fillRect(0, 0, size, 64);
+    rCtx.fillStyle = "#929292";
+    rCtx.fillRect(0, 0, size, height);
+    bCtx.fillStyle = "#808080";
+    bCtx.fillRect(0, 0, size, height);
     for (let i = 0; i < size * 6; i += 1) {
       const v = 118 + Math.round(rand() * 72);
-      ctx.fillStyle = `rgb(${v},${v},${v})`;
-      ctx.fillRect(rand() * size, rand() * 64, 2, 1.5);
+      const x = rand() * size;
+      const y = rand() * height;
+      rCtx.fillStyle = `rgb(${v},${v},${v})`;
+      rCtx.fillRect(x, y, 2, 1.5);
+      const bv = 112 + Math.round(rand() * 34);
+      bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bCtx.fillRect(x, y, 2, 1.5);
     }
   }
-  return configureTex(canvas, anisotropy, {
+  const opts: DerivedMapOptions = {
     repeatX: 4,
     repeatY: 1,
     wrapT: THREE.ClampToEdgeWrapping,
-  });
+    maxSize: 512,
+  };
+  return {
+    roughnessMap: configureTex(roughCanvas, anisotropy, opts),
+    normalMap: createNormalMapFromHeight(bumpCanvas, 3.6, anisotropy, opts),
+  };
+}
+
+export function createFrostedGlassLipMap(
+  pbrSize: 512 | 1024 = 512,
+  anisotropy = 4,
+): THREE.CanvasTexture {
+  return createFrostedGlassLipMaps(pbrSize, anisotropy).roughnessMap;
 }
 
 export function createPhotoPaperPbrMaps(pbrSize: 512 | 1024 = 512, anisotropy = 4): PbrMapPair {
@@ -414,9 +840,12 @@ export function createPhotoPaperPbrMaps(pbrSize: 512 | 1024 = 512, anisotropy = 
     bCtx.strokeRect(px, py, pw, ph);
   }
 
+  const opts: DerivedMapOptions = { wrapT: THREE.ClampToEdgeWrapping };
   return {
-    bumpMap: configureTex(bumpCanvas, anisotropy, { wrapT: THREE.ClampToEdgeWrapping }),
-    roughnessMap: configureTex(roughCanvas, anisotropy, { wrapT: THREE.ClampToEdgeWrapping }),
+    bumpMap: configureTex(bumpCanvas, anisotropy, opts),
+    roughnessMap: configureTex(roughCanvas, anisotropy, opts),
+    normalMap: createNormalMapFromHeight(bumpCanvas, 4.5, anisotropy, { ...opts, repeatX: 1, repeatY: 1 }),
+    aoMap: createAoMapFromHeight(bumpCanvas, 2.0, anisotropy, { ...opts, repeatX: 1, repeatY: 1 }),
   };
 }
 
@@ -451,9 +880,12 @@ export function createLaidLinenMaps(pbrSize: 512 | 1024 = 512, anisotropy = 4): 
     }
   }
 
+  const opts: DerivedMapOptions = { repeatX: 2, repeatY: 2 };
   return {
-    bumpMap: configureTex(bumpCanvas, anisotropy, { repeatX: 2, repeatY: 2 }),
-    roughnessMap: configureTex(roughCanvas, anisotropy, { repeatX: 2, repeatY: 2 }),
+    bumpMap: configureTex(bumpCanvas, anisotropy, opts),
+    roughnessMap: configureTex(roughCanvas, anisotropy, opts),
+    normalMap: createNormalMapFromHeight(bumpCanvas, 5.0, anisotropy, opts),
+    aoMap: createAoMapFromHeight(bumpCanvas, 2.0, anisotropy, opts),
   };
 }
 
@@ -501,6 +933,8 @@ export function createVellumFiberMaps(pbrSize: 512 | 1024 = 512, anisotropy = 4)
     map: configureTex(albedoCanvas, anisotropy, { srgb: true }),
     bumpMap: configureTex(bumpCanvas, anisotropy),
     roughnessMap: configureTex(roughCanvas, anisotropy),
+    normalMap: createNormalMapFromHeight(bumpCanvas, 5.0, anisotropy),
+    aoMap: createAoMapFromHeight(bumpCanvas, 2.0, anisotropy),
   };
 }
 
@@ -539,6 +973,8 @@ export function createSpunBrassMaps(pbrSize: 512 | 1024 = 512, anisotropy = 4): 
   return {
     bumpMap: configureTex(bumpCanvas, anisotropy),
     roughnessMap: configureTex(roughCanvas, anisotropy),
+    normalMap: createNormalMapFromHeight(bumpCanvas, 5.6, anisotropy),
+    aoMap: createAoMapFromHeight(bumpCanvas, 2.2, anisotropy),
   };
 }
 
@@ -620,10 +1056,13 @@ export function createWaxSealMaps(anisotropy = 4): WaxSealMaps {
     rCtx.fillText("27", 128, 132);
   }
 
+  const opts: DerivedMapOptions = { wrapT: THREE.ClampToEdgeWrapping };
   return {
-    map: configureTex(albedoCanvas, anisotropy, { srgb: true, wrapT: THREE.ClampToEdgeWrapping }),
-    bumpMap: configureTex(bumpCanvas, anisotropy, { wrapT: THREE.ClampToEdgeWrapping }),
-    roughnessMap: configureTex(roughCanvas, anisotropy, { wrapT: THREE.ClampToEdgeWrapping }),
+    map: configureTex(albedoCanvas, anisotropy, { ...opts, srgb: true }),
+    bumpMap: configureTex(bumpCanvas, anisotropy, opts),
+    roughnessMap: configureTex(roughCanvas, anisotropy, opts),
+    normalMap: createNormalMapFromHeight(bumpCanvas, 5.2, anisotropy, opts),
+    aoMap: createAoMapFromHeight(bumpCanvas, 2.0, anisotropy, opts),
   };
 }
 

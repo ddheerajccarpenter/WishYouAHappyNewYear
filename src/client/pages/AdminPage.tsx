@@ -72,6 +72,24 @@ const NAV_ITEMS: Array<{ id: AdminSection; label: string; icon: typeof LayoutDas
   { id: "health", label: "System health", icon: Activity },
 ];
 
+function formatAuditDetail(rawJson: string): { summary: string; full: string } {
+  if (!rawJson) return { summary: "—", full: "—" };
+  try {
+    const parsed = JSON.parse(rawJson) as unknown;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const entries = Object.entries(parsed as Record<string, unknown>);
+      if (entries.length === 0) return { summary: "No metadata", full: rawJson };
+      const summary = entries
+        .map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`)
+        .join(" · ");
+      return { summary, full: JSON.stringify(parsed, null, 2) };
+    }
+  } catch {
+    // Non-JSON payload; show cleanly as raw string
+  }
+  return { summary: rawJson, full: rawJson };
+}
+
 export function AdminPage() {
   const { metrics } = useThreeStage();
 
@@ -104,6 +122,8 @@ export function AdminPage() {
   const [selectedCapsule, setSelectedCapsule] = useState<Awaited<
     ReturnType<typeof fetchAdminCapsuleDetail>
   > | null>(null);
+  const [expandedPreviewIds, setExpandedPreviewIds] = useState<Record<string, boolean>>({});
+  const [expandedLogIds, setExpandedLogIds] = useState<Record<string, boolean>>({});
 
   const checkSession = useCallback(async () => {
     setChecking(true);
@@ -215,14 +235,13 @@ export function AdminPage() {
               : section === "wishes"
                 ? "wish"
                 : "all";
-        const effectiveStatus = section === "moderation" && statusFilter === "all" ? "flagged" : statusFilter;
         setContributionsData(
           await fetchAdminContributions({
             page,
             pageSize: 15,
             search,
             kind,
-            status: effectiveStatus,
+            status: statusFilter,
           }),
         );
       } else if (section === "security") {
@@ -340,6 +359,7 @@ export function AdminPage() {
                 <input
                   type="email"
                   className="glass-input"
+                  maxLength={254}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Admin email"
@@ -352,6 +372,7 @@ export function AdminPage() {
                 <input
                   type="password"
                   className="glass-input"
+                  maxLength={128}
                   value={passcode}
                   onChange={(e) => setPasscode(e.target.value)}
                   placeholder="Enter password"
@@ -397,6 +418,7 @@ export function AdminPage() {
                 <input
                   type="email"
                   className="glass-input"
+                  maxLength={254}
                   value={email}
                   onChange={(e) => {
                     setEmail(e.target.value);
@@ -412,6 +434,7 @@ export function AdminPage() {
                 <input
                   type="password"
                   className="glass-input"
+                  maxLength={128}
                   value={passcode}
                   onChange={(e) => {
                     setPasscode(e.target.value);
@@ -483,7 +506,7 @@ export function AdminPage() {
                 onClick={() => {
                   setSection(item.id);
                   setPage(1);
-                  setStatusFilter("all");
+                  setStatusFilter(item.id === "moderation" ? "flagged" : "all");
                 }}
               >
                 <Icon size={15} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
@@ -506,12 +529,13 @@ export function AdminPage() {
                 <input
                   type="search"
                   aria-label="Search records"
+                  maxLength={120}
                   value={search}
                   onChange={(e) => {
                     setSearch(e.target.value);
                     setPage(1);
                   }}
-                  placeholder="Search ID, name, message…"
+                  placeholder="Search ID, name, note…"
                 />
               </label>
             )}
@@ -625,18 +649,20 @@ export function AdminPage() {
                         <div className="table-sub mono-num">{cap.id.slice(0, 8)}</div>
                       </td>
                       <td dir="auto">{cap.creatorName}</td>
-                      <td>
+                      <td className="admin-cell-nowrap">
                         <span className="badge-subtle">
                           {cap.shareStatus}
                           {cap.isModeratedHidden ? " · hidden" : ""}
                         </span>
                       </td>
-                      <td className="mono-num">
+                      <td className="mono-num admin-cell-nowrap">
                         {formatNumber(cap.counts.memories)}M / {formatNumber(cap.counts.mysteryBoxes)}B /{" "}
                         {formatNumber(cap.counts.wishes)}W
                       </td>
-                      <td>{cap.isUnlocked ? "Unlocked" : "Sealed"}</td>
-                      <td>
+                      <td className="admin-cell-nowrap">
+                        {cap.isUnlocked ? "Unlocked" : "Sealed"}
+                      </td>
+                      <td className="admin-cell-nowrap">
                         <GlassButton
                           size="sm"
                           {...SECONDARY_SMOKED_GLASS}
@@ -677,9 +703,9 @@ export function AdminPage() {
                   <tr key={c.id}>
                     <td dir="auto">{c.displayName}</td>
                     <td dir="auto">{c.recipientName}</td>
-                    <td>{c.isAnonymous ? "Yes" : "No"}</td>
-                    <td className="mono-num">{c.ipHash ?? "—"}</td>
-                    <td className="mono-num">{formatTimestamp(c.createdAt)}</td>
+                    <td className="admin-cell-nowrap">{c.isAnonymous ? "Yes" : "No"}</td>
+                    <td className="mono-num admin-cell-nowrap">{c.ipHash ?? "—"}</td>
+                    <td className="mono-num admin-cell-nowrap">{formatTimestamp(c.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -740,18 +766,47 @@ export function AdminPage() {
                       item.preview ?? item.message ?? item.wish_text ?? item.display_name ?? "Entry",
                     );
 
+                    const previewKey = `${kind}-${id}`;
+                    const isPreviewExpanded = Boolean(expandedPreviewIds[previewKey]);
+                    const isLongPreview = previewText.length > 90;
+
                     return (
-                      <tr key={`${kind}-${id}`}>
-                        <td>
+                      <tr key={previewKey}>
+                        <td className="admin-cell-nowrap">
                           <strong>{kind}</strong>
                           <div className="table-sub mono-num">{id.slice(0, 8)}</div>
                         </td>
-                        <td className="mono-num">{String(item.capsule_id ?? "").slice(0, 8)}</td>
-                        <td>{previewText.slice(0, 90)}</td>
-                        <td>
-                          <span className="badge-subtle">{status}</span>
+                        <td className="mono-num admin-cell-nowrap">
+                          {String(item.capsule_id ?? "").slice(0, 8)}
                         </td>
                         <td>
+                          <span dir="auto" title={isLongPreview ? previewText : undefined}>
+                            {isLongPreview && !isPreviewExpanded
+                              ? `${previewText.slice(0, 90)}…`
+                              : previewText}
+                          </span>
+                          {isLongPreview && (
+                            <div>
+                              <button
+                                type="button"
+                                className="btn-link-subtle"
+                                aria-expanded={isPreviewExpanded}
+                                onClick={() =>
+                                  setExpandedPreviewIds((prev) => ({
+                                    ...prev,
+                                    [previewKey]: !prev[previewKey],
+                                  }))
+                                }
+                              >
+                                {isPreviewExpanded ? "Show less" : "Show full"}
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                        <td className="admin-cell-nowrap">
+                          <span className="badge-subtle">{status}</span>
+                        </td>
+                        <td className="admin-cell-nowrap">
                           <div className="credential-actions">
                             <GlassButton
                               size="sm"
@@ -827,18 +882,51 @@ export function AdminPage() {
                       <td colSpan={5} className="table-empty">No security log entries yet.</td>
                     </tr>
                   )}
-                  {securityData?.items.map((log) => (
-                    <tr key={log.id}>
-                      <td>
-                        <strong>{log.event_type}</strong>
-                        <div className="table-sub mono-num">{log.detail_json}</div>
-                      </td>
-                      <td>{log.actor_type}</td>
-                      <td className="mono-num">{log.capsule_id ? log.capsule_id.slice(0, 8) : "—"}</td>
-                      <td className="mono-num">{log.ip_hash ?? "—"}</td>
-                      <td className="mono-num">{formatTimestamp(log.created_at)}</td>
-                    </tr>
-                  ))}
+                  {securityData?.items.map((log) => {
+                    const formatted = formatAuditDetail(log.detail_json);
+                    const isExpanded = Boolean(expandedLogIds[log.id]);
+                    const isLongDetail = formatted.summary.length > 84;
+                    return (
+                      <tr key={log.id}>
+                        <td>
+                          <strong>{log.event_type}</strong>
+                          <div
+                            className="table-sub mono-num"
+                            title={isLongDetail ? formatted.summary : undefined}
+                          >
+                            {isExpanded
+                              ? formatted.full
+                              : isLongDetail
+                                ? `${formatted.summary.slice(0, 84)}…`
+                                : formatted.summary}
+                          </div>
+                          {formatted.summary !== "—" && (isLongDetail || formatted.full !== formatted.summary) && (
+                            <button
+                              type="button"
+                              className="btn-link-subtle"
+                              aria-expanded={isExpanded}
+                              onClick={() =>
+                                setExpandedLogIds((prev) => ({
+                                  ...prev,
+                                  [log.id]: !prev[log.id],
+                                }))
+                              }
+                            >
+                              {isExpanded ? "Hide JSON" : "Inspect JSON"}
+                            </button>
+                          )}
+                        </td>
+                        <td className="admin-cell-nowrap">{log.actor_type}</td>
+                        <td className="mono-num admin-cell-nowrap">
+                          {log.capsule_id ? log.capsule_id.slice(0, 8) : "—"}
+                        </td>
+                        <td className="mono-num admin-cell-nowrap">{log.ip_hash ?? "—"}</td>
+                        <td className="mono-num admin-cell-nowrap">
+                          {formatTimestamp(log.created_at)}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

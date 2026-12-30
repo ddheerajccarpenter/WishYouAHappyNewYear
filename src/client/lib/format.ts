@@ -48,3 +48,30 @@ export function formatShortDate(isoOrMs: string | number | null | undefined): st
     year: "numeric",
   }).format(date);
 }
+
+export function formatMemoryDate(raw: string | null | undefined): string {
+  if (!raw) return "";
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  // Date-only strings (YYYY-MM-DD) parse as UTC midnight; format in UTC to prevent off-by-one shifts.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const parsed = new Date(`${trimmed}T00:00:00.000Z`);
+    if (!Number.isNaN(parsed.getTime())) {
+      return new Intl.DateTimeFormat("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        timeZone: "UTC",
+      }).format(parsed);
+    }
+  }
+  const isoParsed = new Date(trimmed);
+  if (!Number.isNaN(isoParsed.getTime())) {
+    return new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    }).format(isoParsed);
+  }
+  return trimmed;
+}

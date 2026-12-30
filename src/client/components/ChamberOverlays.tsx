@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { ImageOff } from "lucide-react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassSurfaceProvider } from "@/components/liquid-glass/glass-surface";
@@ -116,17 +122,21 @@ const STAR_TONE_LABELS: Record<string, string> = {
 
 const MAX_VISIBLE_DOTS = 7;
 
-function getWindowedPhotoIndices(total: number, current: number): number[] {
-  if (total <= MAX_VISIBLE_DOTS) {
+function getWindowedPhotoIndices(
+  total: number,
+  current: number,
+  maxVisible = MAX_VISIBLE_DOTS,
+): number[] {
+  if (total <= maxVisible) {
     return Array.from({ length: total }, (_, idx) => idx);
   }
-  const half = Math.floor(MAX_VISIBLE_DOTS / 2);
+  const half = Math.floor(maxVisible / 2);
   let start = current - half;
   if (start < 0) start = 0;
-  if (start + MAX_VISIBLE_DOTS > total) {
-    start = total - MAX_VISIBLE_DOTS;
+  if (start + maxVisible > total) {
+    start = total - maxVisible;
   }
-  return Array.from({ length: MAX_VISIBLE_DOTS }, (_, idx) => start + idx);
+  return Array.from({ length: maxVisible }, (_, idx) => start + idx);
 }
 
 interface PhotoSlideTransition {
@@ -151,14 +161,31 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
   const [revealed, setRevealed] = useState(false);
   const [noteIndex, setNoteIndex] = useState(0);
   const [wishIndex, setWishIndex] = useState(0);
+  const [captionExpanded, setCaptionExpanded] = useState(false);
+  const [compactDots, setCompactDots] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(max-width: 480px)").matches : false,
+  );
   const [brokenImageKeys, setBrokenImageKeys] = useState<Record<string, boolean>>({});
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const swipeStartRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
 
   const photos = stageContent.photos;
   const notes = stageContent.notes;
   const wishes = stageContent.wishes;
 
   const safePhotoIndex = clampPhotoIndex(activePhotoIndex, photos.length);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 480px)");
+    const sync = () => setCompactDots(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+
+  useEffect(() => {
+    setCaptionExpanded(false);
+  }, [safePhotoIndex, activeChamber]);
 
   const [photoSlide, setPhotoSlide] = useState<PhotoSlideTransition | null>(null);
   const slideSeqRef = useRef(0);
@@ -252,14 +279,32 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
 
   const stepPhoto = useCallback(
     (delta: 1 | -1) => {
-      if (photos.length <= 1) {
-        closeOpenedOverlay();
-        return;
-      }
+      if (photos.length <= 1) return;
       setActivePhotoIndex((prev) => stepPhotoIndex(prev, delta, photos.length));
     },
-    [photos.length, setActivePhotoIndex, closeOpenedOverlay],
+    [photos.length, setActivePhotoIndex],
   );
+
+  const handleStagePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    swipeStartRef.current = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+  };
+
+  const handleStagePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (!start || start.pointerId !== e.pointerId || photos.length <= 1) return;
+    const dx = e.clientX - start.x;
+    const dy = e.clientY - start.y;
+    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.15) return;
+    const isRtl = window.getComputedStyle(e.currentTarget).direction === "rtl";
+    const advance = isRtl ? dx > 0 : dx < 0;
+    stepPhoto(advance ? 1 : -1);
+  };
+
+  const handleStagePointerCancel = () => {
+    swipeStartRef.current = null;
+  };
 
   const isOverlayActive =
     !disabled && stage === "opened" && activeChamber !== null && !isTimeLocked && revealed;
@@ -270,30 +315,18 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
     if (!isOverlayActive) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      const isRtl = window.getComputedStyle(document.documentElement).direction === "rtl";
+      const forward = isRtl ? e.key === "ArrowLeft" : e.key === "ArrowRight";
       if (activeChamber === 1) {
-        if (e.key === "ArrowRight" || e.key === " ") {
-          e.preventDefault();
-          stepPhoto(1);
-        } else if (e.key === "ArrowLeft") {
-          e.preventDefault();
-          stepPhoto(-1);
-        }
+        e.preventDefault();
+        stepPhoto(forward ? 1 : -1);
       } else if (activeChamber === 2 && notes.length > 1) {
-        if (e.key === "ArrowRight") {
-          e.preventDefault();
-          setNoteIndex((i) => (i + 1) % notes.length);
-        } else if (e.key === "ArrowLeft") {
-          e.preventDefault();
-          setNoteIndex((i) => (i - 1 + notes.length) % notes.length);
-        }
+        e.preventDefault();
+        setNoteIndex((i) => (forward ? (i + 1) % notes.length : (i - 1 + notes.length) % notes.length));
       } else if (activeChamber === 3 && wishes.length > 1) {
-        if (e.key === "ArrowRight") {
-          e.preventDefault();
-          setWishIndex((i) => (i + 1) % wishes.length);
-        } else if (e.key === "ArrowLeft") {
-          e.preventDefault();
-          setWishIndex((i) => (i - 1 + wishes.length) % wishes.length);
-        }
+        e.preventDefault();
+        setWishIndex((i) => (forward ? (i + 1) % wishes.length : (i - 1 + wishes.length) % wishes.length));
       }
     };
 
@@ -322,23 +355,34 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
       );
     }
     return (
-      <img
-        src={item.url}
-        alt={item.caption || fallbackLabel}
-        className="photo-viewer-img"
-        onError={() => markBroken(item)}
-      />
+      <figure className="photo-print-paper">
+        <img
+          src={item.url}
+          alt={item.caption || fallbackLabel}
+          className="photo-viewer-img"
+          draggable={false}
+          onError={() => markBroken(item)}
+        />
+      </figure>
     );
   };
 
-  const visibleDots = getWindowedPhotoIndices(photos.length, safePhotoIndex);
+  const visibleDots = getWindowedPhotoIndices(
+    photos.length,
+    safePhotoIndex,
+    compactDots ? 3 : MAX_VISIBLE_DOTS,
+  );
+  const currentPhoto = photos[safePhotoIndex];
+  const photoCounter = `${formatNumber(safePhotoIndex + 1)} / ${formatNumber(photos.length)}`;
+  const showPhotoViewerClose = activeChamber === 1 && photos.length > 0;
+  const hasLongCaption = Boolean(currentPhoto?.caption && currentPhoto.caption.length > 84);
 
   return (
     <GlassSurfaceProvider surface="hybrid">
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className="chamber-overlay-backdrop focus:outline-none"
+        className={`chamber-overlay-backdrop focus:outline-none ${showPhotoViewerClose ? "is-photo-lightbox" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-label={
@@ -352,20 +396,27 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
           if (e.target === e.currentTarget) closeOpenedOverlay();
         }}
       >
-        <div className="chamber-overlay-close-wrap">
-          <GlassButton
-            size="sm"
-            {...ICON_CIRCLE_SMOKED_GLASS}
-            aria-label="Back to chamber"
-            onClick={closeOpenedOverlay}
-          >
-            <CloseIcon />
-          </GlassButton>
-        </div>
+        {!showPhotoViewerClose && (
+          <div className="chamber-overlay-close-wrap">
+            <GlassButton
+              size="sm"
+              {...ICON_CIRCLE_SMOKED_GLASS}
+              aria-label="Back to chamber"
+              onClick={closeOpenedOverlay}
+            >
+              <CloseIcon />
+            </GlassButton>
+          </div>
+        )}
 
-        {/* CHAMBER 01: Continuous "Step Into Photo" Viewer */}
+        {/* CHAMBER 01: Archival Print Lightbox */}
         {activeChamber === 1 && (
-          <div className="photo-viewer-shell">
+          <div
+            className="photo-viewer-shell"
+            role="group"
+            aria-roledescription="carousel"
+            aria-label="Chamber 01 photographs"
+          >
             {photos.length === 0 ? (
               <div className="archival-empty-folio">
                 <span className="archival-kicker">Chamber 01 · Memory slide</span>
@@ -383,22 +434,28 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
               </div>
             ) : (
               <>
+                <header className="photo-viewer-head">
+                  <span className="photo-viewer-title">Chamber 01 · Photographs</span>
+                  <div className="photo-viewer-head-actions">
+                    <bdi dir="ltr" className="mono-num photo-viewer-index" aria-live="polite">
+                      {photoCounter}
+                    </bdi>
+                    <GlassButton
+                      size="sm"
+                      {...ICON_CIRCLE_SMOKED_GLASS}
+                      aria-label="Back to chamber"
+                      onClick={closeOpenedOverlay}
+                    >
+                      <CloseIcon />
+                    </GlassButton>
+                  </div>
+                </header>
+
                 <div
-                  className="photo-viewer-stage"
-                  onClick={() => stepPhoto(1)}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={
-                    photos.length > 1
-                      ? `Photo ${formatNumber(safePhotoIndex + 1)} of ${formatNumber(photos.length)}. Activate for next photo.`
-                      : "Photo 1 of 1. Activate to close."
-                  }
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      stepPhoto(1);
-                    }
-                  }}
+                  className={`photo-viewer-stage ${photos.length > 1 ? "is-swipeable" : ""}`}
+                  onPointerDown={handleStagePointerDown}
+                  onPointerUp={handleStagePointerUp}
+                  onPointerCancel={handleStagePointerCancel}
                 >
                   {photoSlide?.previous && (
                     <div
@@ -406,6 +463,7 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
                       className={`photo-stage-layer ${
                         photoSlide.dir === 1 ? "is-exit-forward" : "is-exit-back"
                       }`}
+                      aria-hidden="true"
                     >
                       {renderPhotoSlide(photoSlide.previous, "Previous capsule photo")}
                     </div>
@@ -430,62 +488,75 @@ export function ChamberOverlays({ disabled = false }: { disabled?: boolean }) {
                   )}
                 </div>
 
-                <div className="photo-viewer-meta">
-                  <div className="photo-viewer-stamp">
+                <div className="photo-viewer-deck">
+                  <div className="photo-viewer-caption" aria-live="polite">
                     <span className="mono-num photo-stamp-date" dir="auto">
-                      {photos[safePhotoIndex].dateLabel}
+                      {currentPhoto.dateLabel}
                     </span>
-                    {photos[safePhotoIndex].caption && (
-                      <p className="photo-stamp-caption" dir="auto">
-                        {photos[safePhotoIndex].caption}
-                      </p>
+                    {currentPhoto.caption && (
+                      <div className="photo-caption-wrap">
+                        <p
+                          className={`photo-stamp-caption ${captionExpanded ? "is-expanded glass-scroll" : ""}`}
+                          dir="auto"
+                          title={currentPhoto.caption}
+                        >
+                          {currentPhoto.caption}
+                        </p>
+                        {hasLongCaption && (
+                          <button
+                            type="button"
+                            className="btn-link-subtle photo-caption-toggle"
+                            aria-expanded={captionExpanded}
+                            onClick={() => setCaptionExpanded((v) => !v)}
+                          >
+                            {captionExpanded ? "Show less" : "Read full caption"}
+                          </button>
+                        )}
+                      </div>
                     )}
                     <span className="photo-stamp-author" dir="auto">
-                      {photos[safePhotoIndex].contributorName}
+                      {currentPhoto.contributorName}
                     </span>
                   </div>
 
-                  <div className="photo-viewer-controls">
-                    {photos.length > 1 && (
-                      <GlassButton
-                        size="sm"
-                        {...ICON_CIRCLE_SMOKED_GLASS}
+                  {photos.length > 1 && (
+                    <div
+                      className="photo-viewer-controls"
+                      role="group"
+                      aria-label="Photo navigation"
+                    >
+                      <button
+                        type="button"
+                        className="viewer-nav-btn"
                         aria-label="Previous photo"
                         onClick={() => stepPhoto(-1)}
                       >
                         <ChevronLeftIcon />
-                      </GlassButton>
-                    )}
+                      </button>
 
-                    <div className="photo-dots-row" role="tablist" aria-label="Select photo">
-                      {visibleDots.map((idx) => (
-                        <button
-                          key={photos[idx].id}
-                          type="button"
-                          role="tab"
-                          aria-selected={idx === safePhotoIndex}
-                          aria-label={`Photo ${formatNumber(idx + 1)} of ${formatNumber(photos.length)}`}
-                          className={`photo-dot-btn ${idx === safePhotoIndex ? "is-active" : ""}`}
-                          onClick={() => setActivePhotoIndex(idx)}
-                        />
-                      ))}
-                    </div>
+                      <div className="photo-dots-row" role="group" aria-label="Jump to photo">
+                        {visibleDots.map((idx) => (
+                          <button
+                            key={photos[idx].id}
+                            type="button"
+                            aria-label={`Show photo ${formatNumber(idx + 1)} of ${formatNumber(photos.length)}`}
+                            aria-current={idx === safePhotoIndex ? "true" : undefined}
+                            className={`photo-dot-btn ${idx === safePhotoIndex ? "is-active" : ""}`}
+                            onClick={() => setActivePhotoIndex(idx)}
+                          />
+                        ))}
+                      </div>
 
-                    <bdi dir="ltr" className="mono-num photo-count-label">
-                      {formatNumber(safePhotoIndex + 1)} / {formatNumber(photos.length)}
-                    </bdi>
-
-                    {photos.length > 1 && (
-                      <GlassButton
-                        size="sm"
-                        {...ICON_CIRCLE_SMOKED_GLASS}
+                      <button
+                        type="button"
+                        className="viewer-nav-btn"
                         aria-label="Next photo"
                         onClick={() => stepPhoto(1)}
                       >
                         <ChevronRightIcon />
-                      </GlassButton>
-                    )}
-                  </div>
+                      </button>
+                    </div>
+                  )}
                 </div>
               </>
             )}

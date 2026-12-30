@@ -19,6 +19,27 @@ function drawArchivalFrame(
   ctx.strokeRect(46, 46, width - 92, height - 92);
 }
 
+function splitUnbrokenToken(
+  ctx: CanvasRenderingContext2D,
+  token: string,
+  maxWidth: number,
+): string[] {
+  if (ctx.measureText(token).width <= maxWidth) return [token];
+  const parts: string[] = [];
+  let current = "";
+  for (const ch of Array.from(token)) {
+    const candidate = current + ch;
+    if (ctx.measureText(candidate).width > maxWidth && current) {
+      parts.push(current);
+      current = ch;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current) parts.push(current);
+  return parts;
+}
+
 function wrapText(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -26,23 +47,39 @@ function wrapText(
   startY: number,
   maxWidth: number,
   lineHeight: number,
+  maxLines = Infinity,
 ): number {
-  const words = text.split(/\s+/);
+  const tokens = text
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .flatMap((word) => splitUnbrokenToken(ctx, word, maxWidth));
+  const lines: string[] = [];
   let line = "";
-  let y = startY;
 
-  for (const word of words) {
-    const testLine = line ? `${line} ${word}` : word;
+  for (const token of tokens) {
+    const testLine = line ? `${line} ${token}` : token;
     if (ctx.measureText(testLine).width > maxWidth && line) {
-      ctx.fillText(line, x, y);
-      line = word;
-      y += lineHeight;
+      lines.push(line);
+      line = token;
     } else {
       line = testLine;
     }
   }
-  if (line) {
-    ctx.fillText(line, x, y);
+  if (line) lines.push(line);
+
+  if (Number.isFinite(maxLines) && lines.length > maxLines) {
+    lines.length = maxLines;
+    let last = lines[maxLines - 1] ?? "";
+    while (last.length > 1 && ctx.measureText(`${last}…`).width > maxWidth) {
+      last = last.slice(0, -1);
+    }
+    lines[maxLines - 1] = `${last}…`;
+  }
+
+  let y = startY;
+  for (const l of lines) {
+    ctx.fillText(l, x, y, maxWidth);
     y += lineHeight;
   }
   return y;
@@ -72,39 +109,64 @@ export function downloadInvitationCard(params: {
   ctx.textAlign = "center";
   ctx.fillStyle = "#8F6D2E";
   ctx.font = "600 18px ui-monospace, Menlo, monospace";
-  ctx.fillText("New Year 2027 · Time Capsule Invitation", 600, 118, 1040);
+  ctx.fillText("New Year 2027 · Time Capsule Invitation", 600, 108, 1040);
 
   ctx.fillStyle = "#15171D";
-  ctx.font = "600 54px Georgia, serif";
+  ctx.font = "600 48px Georgia, serif";
   const recipientTitle = `For ${params.recipientName}`;
-  const titleNextY = wrapText(ctx, recipientTitle, 600, 198, 1020, 62);
+  const titleNextY = wrapText(ctx, recipientTitle, 600, 182, 1000, 56, 2);
 
   ctx.fillStyle = "#595D68";
-  ctx.font = "400 24px Georgia, serif";
-  const nextY = wrapText(ctx, `“${params.greetingMessage}”`, 600, Math.max(titleNextY + 18, 286), 860, 38);
+  ctx.font = "400 22px Georgia, serif";
+  const greetingNextY = wrapText(
+    ctx,
+    `“${params.greetingMessage}”`,
+    600,
+    Math.max(titleNextY + 14, 260),
+    880,
+    34,
+    5,
+  );
 
+  const promptY = Math.min(Math.max(greetingNextY + 26, 444), 492);
   ctx.fillStyle = "#15171D";
   ctx.font = "600 20px system-ui, sans-serif";
   ctx.fillText(
     "Leave a 2026 memory photograph, a sealed note, or a wish for 2027.",
     600,
-    Math.max(nextY + 28, 430),
+    promptY,
     1020,
   );
 
   ctx.fillStyle = "#8F6D2E";
-  ctx.font = "600 19px ui-monospace, Menlo, monospace";
-  ctx.fillText(`Opens ${RELEASE_DISPLAY_LABEL}`, 600, 526, 1020);
+  ctx.font = "600 18px ui-monospace, Menlo, monospace";
+  ctx.fillText(`Opens ${RELEASE_DISPLAY_LABEL}`, 600, Math.max(promptY + 42, 540), 1020);
 
   ctx.fillStyle = "#15171D";
-  ctx.font = "500 18px ui-monospace, Menlo, monospace";
-  ctx.fillText(params.invitationUrl, 600, 598, 1040);
+  ctx.font = "500 17px ui-monospace, Menlo, monospace";
+  const urlNextY = wrapText(
+    ctx,
+    params.invitationUrl,
+    600,
+    Math.max(promptY + 84, 588),
+    1000,
+    24,
+    2,
+  );
 
   ctx.fillStyle = "#595D68";
   ctx.font = "400 17px system-ui, sans-serif";
-  ctx.fillText(`Curated by ${params.creatorName} · Account-free contribution`, 600, 654, 1020);
+  ctx.fillText(
+    `Curated by ${params.creatorName} · Account-free contribution`,
+    600,
+    Math.min(Math.max(urlNextY + 14, 654), 686),
+    1020,
+  );
 
-  triggerDownload(canvas, `time-capsule-invitation-${params.recipientName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`);
+  triggerDownload(
+    canvas,
+    `time-capsule-invitation-${params.recipientName.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "capsule"}.png`,
+  );
 }
 
 export function downloadRecoveryCard(params: {
@@ -124,36 +186,48 @@ export function downloadRecoveryCard(params: {
   ctx.textAlign = "center";
   ctx.fillStyle = "#DFBF7D";
   ctx.font = "600 18px ui-monospace, Menlo, monospace";
-  ctx.fillText("Private Owner Recovery Key · Keep Offline", 600, 120, 1040);
+  ctx.fillText("Private Owner Recovery Key · Keep Offline", 600, 108, 1040);
 
   ctx.fillStyle = "#F5F0E7";
-  ctx.font = "600 46px Georgia, serif";
-  ctx.fillText(`Time Capsule · ${params.recipientName}`, 600, 198, 1020);
+  ctx.font = "600 42px Georgia, serif";
+  const titleNextY = wrapText(ctx, `Time Capsule · ${params.recipientName}`, 600, 174, 1000, 48, 2);
 
+  const boxTop = Math.max(titleNextY + 18, 248);
   ctx.fillStyle = "#171B23";
-  ctx.fillRect(210, 260, 780, 140);
+  ctx.fillRect(210, boxTop, 780, 128);
   ctx.strokeStyle = "#C8A25A";
   ctx.lineWidth = 2;
-  ctx.strokeRect(210, 260, 780, 140);
+  ctx.strokeRect(210, boxTop, 780, 128);
 
   ctx.fillStyle = "#E0C284";
-  ctx.font = "700 44px ui-monospace, Menlo, monospace";
-  ctx.fillText(params.recoveryCode, 600, 344, 740);
+  ctx.font = "700 42px ui-monospace, Menlo, monospace";
+  ctx.fillText(params.recoveryCode, 600, boxTop + 78, 740);
 
   ctx.fillStyle = "#B8BDC7";
-  ctx.font = "400 19px system-ui, sans-serif";
-  ctx.fillText(
+  ctx.font = "400 18px system-ui, sans-serif";
+  const descNextY = wrapText(
+    ctx,
     "Use this key on /manage to edit capsule styling, rotate or revoke invitations, and open unlocked memories.",
     600,
-    468,
-    1020,
+    boxTop + 178,
+    980,
+    26,
+    2,
   );
 
   ctx.fillStyle = "#8B92A0";
-  ctx.font = "500 17px ui-monospace, Menlo, monospace";
-  ctx.fillText(`Capsule UUID: ${params.capsuleId}`, 600, 540, 1040);
-  ctx.fillText(`Public Invite: ${params.invitationUrl}`, 600, 578, 1040);
-  ctx.fillText(`Scheduled Reveal: ${RELEASE_DISPLAY_LABEL}`, 600, 616, 1040);
+  ctx.font = "500 16px ui-monospace, Menlo, monospace";
+  const uuidNextY = wrapText(ctx, `Capsule UUID: ${params.capsuleId}`, 600, descNextY + 16, 1020, 22, 1);
+  const inviteNextY = wrapText(
+    ctx,
+    `Public Invite: ${params.invitationUrl}`,
+    600,
+    uuidNextY + 10,
+    1020,
+    22,
+    2,
+  );
+  ctx.fillText(`Scheduled Reveal: ${RELEASE_DISPLAY_LABEL}`, 600, Math.min(inviteNextY + 14, 686), 1040);
 
   triggerDownload(canvas, `capsule-recovery-key-${params.capsuleId.slice(0, 8)}.png`);
 }

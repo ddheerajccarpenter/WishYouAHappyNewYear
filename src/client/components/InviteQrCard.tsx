@@ -76,6 +76,7 @@ export function InviteQrCard({
         <GlassButton
           size="sm"
           {...SECONDARY_SMOKED_GLASS}
+          className="qr-download-btn"
           icon={<Download size={13} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />}
           iconPosition="start"
           onClick={handleDownloadQrPng}

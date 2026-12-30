@@ -274,7 +274,21 @@ export function ManageCapsuleDrawer({
   return (
     <StudioDrawer
       isOpen={isOpen}
-      title={ownerData ? `${ownerData.capsule.recipientName} — Owner Archive` : "Owner Controls"}
+      title={
+        ownerData ? (
+          <>
+            <bdi dir="auto">{ownerData.capsule.recipientName}</bdi>{" "}
+            <span className="opacity-65 font-sans text-[0.7em] align-middle">
+              · Owner Archive
+            </span>
+          </>
+        ) : (
+          "Owner Controls"
+        )
+      }
+      accessibleTitle={
+        ownerData ? `${ownerData.capsule.recipientName} — Owner Archive` : "Owner Controls"
+      }
       subtitle={
         ownerData
           ? `Key ••••-${ownerData.ownerSecretHint}`
@@ -296,6 +310,7 @@ export function ManageCapsuleDrawer({
               <input
                 type="text"
                 className="glass-input"
+                maxLength={32}
                 value={recoveryInput}
                 onChange={(e) => {
                   setRecoveryInput(e.target.value);

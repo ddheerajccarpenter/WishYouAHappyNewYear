@@ -403,7 +403,21 @@ export function CreateCapsuleDrawer({
   return (
     <StudioDrawer
       isOpen={isOpen}
-      title={created ? `${created.capsule.recipientName} — Capsule Sealed` : "Seal a 2027 Capsule"}
+      title={
+        created ? (
+          <>
+            <bdi dir="auto">{created.capsule.recipientName}</bdi>{" "}
+            <span className="opacity-65 font-sans text-[0.7em] align-middle">
+              · Capsule Sealed
+            </span>
+          </>
+        ) : (
+          "Seal a 2027 Capsule"
+        )
+      }
+      accessibleTitle={
+        created ? `${created.capsule.recipientName} — Capsule Sealed` : "Seal a 2027 Capsule"
+      }
       subtitle={
         created
           ? `Unlocks ${RELEASE_DISPLAY_LABEL}`

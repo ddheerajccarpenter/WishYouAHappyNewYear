@@ -16,7 +16,7 @@ import type {
   ChamberPhotoItem,
   ChamberWishItem,
 } from "../lib/chamberContent";
-import { formatShortDate } from "../lib/format";
+import { formatMemoryDate, formatShortDate } from "../lib/format";
 import { subscribeCapsuleBroadcast } from "../lib/supabaseRealtime";
 import { PRIMARY_VERMILION_GLASS, SECONDARY_SMOKED_GLASS } from "../lib/glassProps";
 import type { ChamberIndex } from "../three/capsuleScene";
@@ -138,7 +138,7 @@ export function InvitationPage() {
         id: photo.id,
         url: photo.url,
         caption: photo.caption,
-        dateLabel: entry.memoryDate || `PRINT 0${idx + 1}`,
+        dateLabel: entry.memoryDate ? formatMemoryDate(entry.memoryDate) : `PRINT 0${idx + 1}`,
         contributorName: entry.contributorName,
       })),
     );

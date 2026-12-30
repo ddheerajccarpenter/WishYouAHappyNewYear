@@ -31,7 +31,7 @@ import {
   submitMysteryBox,
   submitWish,
 } from "../lib/api";
-import { formatCount, formatNumber } from "../lib/format";
+import { formatCount, formatMemoryDate, formatNumber } from "../lib/format";
 import { ICON_CIRCLE_SMOKED_GLASS, PRIMARY_VERMILION_GLASS, SECONDARY_SMOKED_GLASS } from "../lib/glassProps";
 import { useThreeStage } from "../three/ThreeStageProvider";
 import { AccessibleModal } from "./MotionPrimitives";
@@ -210,13 +210,52 @@ export function MemoryContributionModal({
   };
 
   const remaining = LIMITS.MAX_MEMORY_PHOTOS - photos.length;
+  const formId = "memory-contribution-form";
 
   return (
     <AccessibleModal
       isOpen={isOpen}
-      title={`01 · Memory Slide for ${recipientName}`}
+      title={
+        <>
+          <span className="opacity-65 font-sans text-[0.72em] align-middle">
+            01 · Memory Slide for{" "}
+          </span>
+          <bdi dir="auto">{recipientName}</bdi>
+        </>
+      }
+      accessibleTitle={`01 · Memory Slide for ${recipientName}`}
       onClose={resetAndClose}
       maxWidth="620px"
+      footer={
+        !successCounts ? (
+          <>
+            <GlassButton size="md" {...SECONDARY_SMOKED_GLASS} onClick={resetAndClose}>
+              Cancel
+            </GlassButton>
+            <GlassButton
+              type="submit"
+              form={formId}
+              size="md"
+              {...PRIMARY_VERMILION_GLASS}
+              disabled={uploadProgress !== null}
+              icon={
+                uploadProgress === null ? (
+                  <ArrowRight
+                    size={15}
+                    strokeWidth={2}
+                    absoluteStrokeWidth
+                    className="rtl:-scale-x-100"
+                    aria-hidden="true"
+                  />
+                ) : undefined
+              }
+              iconPosition="end"
+            >
+              {uploadProgress !== null ? "Sealing…" : "Mount in Chamber 01"}
+            </GlassButton>
+          </>
+        ) : undefined
+      }
     >
       <GlassSurfaceProvider surface="hybrid">
         {successCounts ? (
@@ -233,7 +272,7 @@ export function MemoryContributionModal({
             </GlassButton>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="archival-stack">
+          <form id={formId} onSubmit={handleSubmit} className="archival-stack">
             <p className="stone-copy">
               Mount up to two 2026 photographs onto the upper slide. Images remain hidden until
               midnight IST.
@@ -266,7 +305,7 @@ export function MemoryContributionModal({
               </label>
             </div>
 
-            <div className="py-0.5">
+            <div className="checkbox-touch-wrap py-0.5">
               <Checkbox
                 size="sm"
                 theme="dark"
@@ -280,9 +319,68 @@ export function MemoryContributionModal({
               />
             </div>
 
+            {photos.length > 0 && (
+              <section className="staged-photos-section" aria-label="Selected photographs">
+                <div className="staged-photos-head">
+                  <span className="staged-photos-label">Selected prints</span>
+                  <bdi dir="ltr" className="mono-num staged-photos-count">
+                    {formatNumber(photos.length)} / {formatNumber(LIMITS.MAX_MEMORY_PHOTOS)}
+                  </bdi>
+                </div>
+                <div className="staged-photos-grid">
+                  {photos.map((item, idx) => (
+                    <div key={item.id} className="staged-photo-card">
+                      <div className="staged-photo-frame">
+                        <img src={item.previewUrl} alt={`Selected memory ${idx + 1}`} />
+                        <span className="staged-photo-tag" aria-hidden="true">
+                          Print 0{idx + 1}
+                        </span>
+                        <div className="staged-photo-actions">
+                          <GlassButton
+                            size="sm"
+                            {...ICON_CIRCLE_SMOKED_GLASS}
+                            aria-label={`Replace photo ${idx + 1}`}
+                            onClick={() => {
+                              replaceTargetIdRef.current = item.id;
+                              replaceInputRef.current?.click();
+                            }}
+                          >
+                            <Replace size={13} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
+                          </GlassButton>
+                          <GlassButton
+                            size="sm"
+                            {...ICON_CIRCLE_SMOKED_GLASS}
+                            aria-label={`Remove photo ${idx + 1}`}
+                            onClick={() => removePhoto(item.id)}
+                          >
+                            <Trash2 size={13} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
+                          </GlassButton>
+                        </div>
+                      </div>
+                      <input
+                        type="text"
+                        className="glass-input"
+                        aria-label={`Caption for photo ${idx + 1}`}
+                        maxLength={LIMITS.MAX_CAPTION_CHARS}
+                        value={item.caption}
+                        onChange={(e) =>
+                          setPhotos((prev) =>
+                            prev.map((p) => (p.id === item.id ? { ...p, caption: e.target.value } : p)),
+                          )
+                        }
+                        placeholder="Add a caption (optional)"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
             {photos.length < LIMITS.MAX_MEMORY_PHOTOS && (
               <div
-                className={`archival-dropzone ${isDragging ? "is-dragging" : ""}`}
+                className={`archival-dropzone ${photos.length > 0 ? "is-compact" : ""} ${
+                  isDragging ? "is-dragging" : ""
+                }`}
                 onDragOver={(e) => {
                   e.preventDefault();
                   setIsDragging(true);
@@ -308,16 +406,21 @@ export function MemoryContributionModal({
                 <div className="dropzone-icon-ring" aria-hidden="true">
                   <ImagePlus size={18} strokeWidth={1.5} absoluteStrokeWidth />
                 </div>
-                <span className="stone-copy">
-                  Drop up to {formatCount(remaining, "photograph", "photographs")} · JPEG, PNG,
-                  WebP (max 8 MB)
-                </span>
+                <div className="dropzone-copy">
+                  <strong>
+                    {photos.length > 0 ? "Add another photograph" : "Drop your photographs here"}
+                  </strong>
+                  <span className="stone-copy">
+                    {formatCount(remaining, "slot", "slots")} left · JPEG, PNG, WebP · max 8 MB
+                    each
+                  </span>
+                </div>
                 <GlassButton
                   size="sm"
                   {...SECONDARY_SMOKED_GLASS}
                   onClick={() => fileInputRef.current?.click()}
                 >
-                  Select photographs
+                  {photos.length > 0 ? "Add photo" : "Select photographs"}
                 </GlassButton>
               </div>
             )}
@@ -334,51 +437,6 @@ export function MemoryContributionModal({
               }}
             />
 
-            {photos.length > 0 && (
-              <div className="staged-photos-grid">
-                {photos.map((item, idx) => (
-                  <div key={item.id} className="staged-photo-card">
-                    <div className="staged-photo-frame">
-                      <img src={item.previewUrl} alt={`Selected memory ${idx + 1}`} />
-                      <div className="staged-photo-actions">
-                        <GlassButton
-                          size="sm"
-                          {...ICON_CIRCLE_SMOKED_GLASS}
-                          aria-label={`Replace photo ${idx + 1}`}
-                          onClick={() => {
-                            replaceTargetIdRef.current = item.id;
-                            replaceInputRef.current?.click();
-                          }}
-                        >
-                          <Replace size={13} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
-                        </GlassButton>
-                        <GlassButton
-                          size="sm"
-                          {...ICON_CIRCLE_SMOKED_GLASS}
-                          aria-label={`Remove photo ${idx + 1}`}
-                          onClick={() => removePhoto(item.id)}
-                        >
-                          <Trash2 size={13} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
-                        </GlassButton>
-                      </div>
-                    </div>
-                    <input
-                      type="text"
-                      className="glass-input"
-                      maxLength={LIMITS.MAX_CAPTION_CHARS}
-                      value={item.caption}
-                      onChange={(e) =>
-                        setPhotos((prev) =>
-                          prev.map((p) => (p.id === item.id ? { ...p, caption: e.target.value } : p)),
-                        )
-                      }
-                      placeholder={`Print 0${idx + 1} caption`}
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
-
             {uploadProgress !== null && (
               <div className="upload-progress" aria-live="polite">
                 <div className="upload-progress-bar" style={{ width: `${uploadProgress}%` }} />
@@ -391,32 +449,6 @@ export function MemoryContributionModal({
                 {error}
               </p>
             )}
-
-            <div className="modal-actions">
-              <GlassButton size="md" {...SECONDARY_SMOKED_GLASS} onClick={resetAndClose}>
-                Cancel
-              </GlassButton>
-              <GlassButton
-                type="submit"
-                size="md"
-                {...PRIMARY_VERMILION_GLASS}
-                disabled={uploadProgress !== null}
-                icon={
-                  uploadProgress === null ? (
-                    <ArrowRight
-                      size={15}
-                      strokeWidth={2}
-                      absoluteStrokeWidth
-                      className="rtl:-scale-x-100"
-                      aria-hidden="true"
-                    />
-                  ) : undefined
-                }
-                iconPosition="end"
-              >
-                {uploadProgress !== null ? "Sealing…" : "Mount in Chamber 01"}
-              </GlassButton>
-            </div>
           </form>
         )}
       </GlassSurfaceProvider>
@@ -502,7 +534,15 @@ export function MysteryBoxModal({
   return (
     <AccessibleModal
       isOpen={isOpen}
-      title={`02 · Sealed Note for ${recipientName}`}
+      title={
+        <>
+          <span className="opacity-65 font-sans text-[0.72em] align-middle">
+            02 · Sealed Note for{" "}
+          </span>
+          <bdi dir="auto">{recipientName}</bdi>
+        </>
+      }
+      accessibleTitle={`02 · Sealed Note for ${recipientName}`}
       onClose={resetAndClose}
     >
       <GlassSurfaceProvider surface="hybrid">
@@ -566,7 +606,7 @@ export function MysteryBoxModal({
               />
             </label>
 
-            <div className="py-0.5">
+            <div className="checkbox-touch-wrap py-0.5">
               <Checkbox
                 size="sm"
                 theme="dark"
@@ -717,7 +757,15 @@ export function WishJarModal({
   return (
     <AccessibleModal
       isOpen={isOpen}
-      title={`03 · Wish Core for ${recipientName}`}
+      title={
+        <>
+          <span className="opacity-65 font-sans text-[0.72em] align-middle">
+            03 · Wish Core for{" "}
+          </span>
+          <bdi dir="auto">{recipientName}</bdi>
+        </>
+      }
+      accessibleTitle={`03 · Wish Core for ${recipientName}`}
       onClose={resetAndClose}
       maxWidth="520px"
     >
@@ -757,7 +805,7 @@ export function WishJarModal({
               />
             </label>
 
-            <div className="py-0.5">
+            <div className="checkbox-touch-wrap py-0.5">
               <Checkbox
                 size="sm"
                 theme="dark"
@@ -977,17 +1025,20 @@ export function UnlockedCollectionViewer({
             setConfirmDeleteKey(null);
           }}
           size="md"
-          surface="hybrid"
+          surface="liquid"
           className="glass-tabs-surface"
           highlightClassName="glass-tabs-highlight"
           options={[
             {
               value: "memories",
               label: (
-                <span className="inline-flex items-center gap-1.5 min-w-0">
+                <span className="collection-tab-label inline-flex items-center gap-1.5 min-w-0">
                   {activeTab === "memories" && <span className="drawer-stepper-dot" aria-hidden="true" />}
-                  <span className="truncate">
-                    Photos <span className="collection-tab-count">(<bdi dir="ltr" className="mono-num">{formatNumber(collection.memories.length)}</bdi>)</span>
+                  <span className="collection-tab-text">
+                    Photos{" "}
+                    <span className="collection-tab-count">
+                      (<bdi dir="ltr" className="mono-num">{formatNumber(collection.memories.length)}</bdi>)
+                    </span>
                   </span>
                 </span>
               ),
@@ -995,10 +1046,13 @@ export function UnlockedCollectionViewer({
             {
               value: "mystery",
               label: (
-                <span className="inline-flex items-center gap-1.5 min-w-0">
+                <span className="collection-tab-label inline-flex items-center gap-1.5 min-w-0">
                   {activeTab === "mystery" && <span className="drawer-stepper-dot" aria-hidden="true" />}
-                  <span className="truncate">
-                    Notes <span className="collection-tab-count">(<bdi dir="ltr" className="mono-num">{formatNumber(collection.mysteryBoxes.length)}</bdi>)</span>
+                  <span className="collection-tab-text">
+                    Notes{" "}
+                    <span className="collection-tab-count">
+                      (<bdi dir="ltr" className="mono-num">{formatNumber(collection.mysteryBoxes.length)}</bdi>)
+                    </span>
                   </span>
                 </span>
               ),
@@ -1006,10 +1060,13 @@ export function UnlockedCollectionViewer({
             {
               value: "wishes",
               label: (
-                <span className="inline-flex items-center gap-1.5 min-w-0">
+                <span className="collection-tab-label inline-flex items-center gap-1.5 min-w-0">
                   {activeTab === "wishes" && <span className="drawer-stepper-dot" aria-hidden="true" />}
-                  <span className="truncate">
-                    Wishes <span className="collection-tab-count">(<bdi dir="ltr" className="mono-num">{formatNumber(collection.wishes.length)}</bdi>)</span>
+                  <span className="collection-tab-text">
+                    Wishes{" "}
+                    <span className="collection-tab-count">
+                      (<bdi dir="ltr" className="mono-num">{formatNumber(collection.wishes.length)}</bdi>)
+                    </span>
                   </span>
                 </span>
               ),
@@ -1040,7 +1097,9 @@ export function UnlockedCollectionViewer({
                     <div className="min-w-0 flex-1">
                       <strong dir="auto">{entry.contributorName}</strong>
                       {entry.memoryDate && (
-                        <span dir="auto"> · {entry.memoryDate}</span>
+                        <span className="mono-num" dir="auto">
+                          {" "}· {formatMemoryDate(entry.memoryDate)}
+                        </span>
                       )}
                     </div>
                     {renderDeleteControls("memory", entry.id)}
